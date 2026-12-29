@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { getCategoriesWithCounts, queryCatalog } from "@/lib/store-service";
 import { getLocale, getMarket } from "@/lib/format";
 import { CatalogClient } from "@/components/CatalogClient";
@@ -17,6 +18,7 @@ export default async function BullionCategoryPage({
   const loc = getLocale(locale);
   const categories = getCategoriesWithCounts();
   const cat = categories.find((c) => c.slug === category);
+  if (!cat) notFound();
 
   const res = queryCatalog({
     market: m.code,

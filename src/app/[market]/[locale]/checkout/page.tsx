@@ -57,6 +57,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
     appliedCouponCode: string | null;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   // Order + Payment Simulator
   const [createdOrder, setCreatedOrder] = useState<{ orderId: string; orderNumber: string; remainingDueMinor: number } | null>(null);
@@ -118,7 +119,19 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const isAr = locale === "ar";
   const base = `/${mCode}/${locale}`;
 
+  const fieldErrors = {
+    name: contactName.trim().length < 2 ? (locale === "ar" ? "اكتبي الاسم الكامل" : "Enter your full name") : "",
+    phone: contactPhone.replace(/[^\d+]/g, "").length < 10 ? (locale === "ar" ? "اكتبي رقم هاتف صحيح بكود الدولة" : "Enter a valid phone with country code") : "",
+    email: contactEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactEmail) ? (locale === "ar" ? "البريد الإلكتروني غير صحيح" : "Invalid email") : "",
+    street: fulfillment === "delivery" && street.trim().length < 5 ? (locale === "ar" ? "اكتبي عنوان التوصيل بالتفصيل" : "Enter the delivery address") : "",
+  };
+
   const issueQuote = async () => {
+    setTouched({ name: true, phone: true, email: true, street: true });
+    if (Object.values(fieldErrors).some(Boolean)) {
+      setErrorMsg(isAr ? "راجعي الحقول المعلّمة بالأحمر قبل المتابعة." : "Please fix the highlighted fields.");
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -230,7 +243,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
       </div>
 
       {errorMsg && (
-        <div className="callout callout-error mb-4">
+        <div className="callout callout-error mb-4" role="alert">
           <AlertTriangle size={18} />
           <span>{errorMsg}</span>
         </div>
@@ -249,16 +262,19 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "بيانات المستلم وطريقة الاستلام" : "Recipient & Fulfillment"}</h2>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                   <div className="field">
-                    <label className="field-label">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
-                    <input className="input" value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder={isAr ? "مريم أحمد" : "Mariam Ahmed"} />
+                    <label className="field-label" htmlFor="co-name">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
+                    <input id="co-name" className="input" autoComplete="name" aria-invalid={touched.name && !!fieldErrors.name} aria-describedby="co-name-err" value={contactName} onBlur={() => setTouched((t) => ({ ...t, name: true }))} onChange={(e) => setContactName(e.target.value)} placeholder={isAr ? "مريم أحمد" : "Mariam Ahmed"} />
+                    {touched.name && fieldErrors.name && <p id="co-name-err" className="field-error" role="alert">{fieldErrors.name}</p>}
                   </div>
                   <div className="field">
-                    <label className="field-label">{isAr ? "رقم الهاتف (بكود الدولة) *" : "Phone *"}</label>
-                    <input className="input tabular" dir="ltr" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+                    <label className="field-label" htmlFor="co-phone">{isAr ? "رقم الهاتف (بكود الدولة) *" : "Phone *"}</label>
+                    <input id="co-phone" className="input tabular" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" aria-invalid={touched.phone && !!fieldErrors.phone} aria-describedby="co-phone-err" value={contactPhone} onBlur={() => setTouched((t) => ({ ...t, phone: true }))} onChange={(e) => setContactPhone(e.target.value)} />
+                    {touched.phone && fieldErrors.phone && <p id="co-phone-err" className="field-error" role="alert">{fieldErrors.phone}</p>}
                   </div>
                   <div className="field">
-                    <label className="field-label">{isAr ? "البريد الإلكتروني (اختياري)" : "Email (optional)"}</label>
-                    <input className="input" type="email" dir="ltr" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+                    <label className="field-label" htmlFor="co-email">{isAr ? "البريد الإلكتروني (اختياري)" : "Email (optional)"}</label>
+                    <input id="co-email" className="input" type="email" inputMode="email" autoComplete="email" dir="ltr" aria-invalid={touched.email && !!fieldErrors.email} aria-describedby="co-email-err" value={contactEmail} onBlur={() => setTouched((t) => ({ ...t, email: true }))} onChange={(e) => setContactEmail(e.target.value)} />
+                    {touched.email && fieldErrors.email && <p id="co-email-err" className="field-error" role="alert">{fieldErrors.email}</p>}
                   </div>
                 </div>
 
@@ -308,7 +324,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 <button
                   type="button"
                   className="btn btn-primary btn-lg"
-                  disabled={busy || contactName.trim().length < 2 || contactPhone.trim().length < 8}
+                  disabled={busy} aria-busy={busy}
                   onClick={issueQuote}
                 >
                   {isAr ? "إصدار عرض السعر المثبّت (5 دقائق)" : "Issue 5-Min Locked Quote"}

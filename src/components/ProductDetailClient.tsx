@@ -101,7 +101,7 @@ export function ProductDetailClient({
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
   const router = useRouter();
-  const { refreshCart, isInWishlist, toggleWishlist, compareIds, toggleCompare, toast } = useStore();
+  const { refreshCart, isInWishlist, toggleWishlist, compareIds, toggleCompare, toast, openCart } = useStore();
   const { product, variants, components, sameKaratAlts, priceAlts, rate, currency } = data;
 
   const [selectedVarId, setSelectedVarId] = useState(variants[0]?.id ?? "");
@@ -170,7 +170,7 @@ export function ProductDetailClient({
         toast(isAr ? json.messageAr || "تعذرت الإضافة" : json.messageEn || "Could not add", "warning");
       } else {
         await refreshCart();
-        toast(isAr ? "أُضيفت القطعة إلى السلة — السلة لا تثبت السعر بعد" : "Added to bag — cart does not lock price yet", "success");
+        openCart();
       }
     } finally {
       setBusy(false);
@@ -657,9 +657,26 @@ export function ProductDetailClient({
         </section>
       )}
 
+      {/* Mobile sticky purchase bar (T21) */}
+      <div className="pdp-sticky-bar">
+        <div className="pdp-sticky-price">
+          <span>{isAr ? `عيار ${activeVar.karat}` : `${activeVar.karat}K`}</span>
+          <strong className="tabular">{formatMoney(activeVar.priceMinor * qty, locale, currency)}</strong>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!canBuy || busy}
+          aria-busy={busy}
+          onClick={() => handleAddToCart(false)}
+        >
+          {canBuy ? (isAr ? "أضيفي للسلة" : "Add to bag") : (isAr ? "غير متاحة حاليًا" : "Unavailable")}
+        </button>
+      </div>
+
       {/* Zoom Modal */}
       {zoomed && (
-        <div className="modal-backdrop" onClick={() => setZoomed(false)}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={isAr ? "تكبير صورة القطعة" : "Zoom product image"} onClick={() => setZoomed(false)} onKeyDown={(e) => { if (e.key === "Escape") setZoomed(false); }} tabIndex={-1}>
           <div className="modal-card" style={{ maxWidth: 760, padding: 12 }} onClick={(e) => e.stopPropagation()}>
             <Image src={activeImg} alt={isAr ? product.nameAr : product.nameEn} style={{ width: "100%", borderRadius: 2 }}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
             <div className="flex justify-between items-center mt-2">

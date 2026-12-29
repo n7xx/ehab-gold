@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import Image from "next/image";
 import { MapPin, Clock, Phone, Calendar } from "lucide-react";
 import { getPublicBranches } from "@/lib/store-service";
@@ -11,12 +12,13 @@ export default async function BranchDetailPage({
 }: {
   params: Promise<{ market: string; locale: string; slug: string }>;
 }) {
-  const { market: mCode, locale: lCode } = await params;
+  const { market: mCode, locale: lCode, slug } = await params;
   const market = getMarket(mCode);
   const locale = getLocale(lCode);
   const isAr = locale === "ar";
   const base = `/${market.code}/${locale}`;
-  const branch = getPublicBranches()[0];
+  const branch = getPublicBranches().find((b) => b.slug === slug);
+  if (!branch) notFound();
   const open = branch ? isBranchOpenNow(branch.open_hour, branch.close_hour, branch.timezone) : true;
 
   return (

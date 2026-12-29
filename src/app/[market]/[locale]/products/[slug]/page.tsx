@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getProductDetail } from "@/lib/store-service";
 import { getLocale, getMarket } from "@/lib/format";
@@ -5,16 +6,77 @@ import { ProductDetailClient } from "@/components/ProductDetailClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductPage({
+type Params = { market: string; locale: string; slug: string };
+
+export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ market: string; locale: string; slug: string }>;
-}) {
+  params: Promise<Params>;
+}): Promise<Metadata> {
+  const { market, locale, slug } = await params;
+  const m = getMarket(market);
+  const loc = getLocale(locale);
+  const data = getProductDetail(slug, m.code);
+  if (!data) return {};
+  const isAr = loc === "ar";
+  const name = isAr ? data.product.nameAr : data.product.nameEn;
+  const desc = (isAr ? data.product.descriptionAr : data.product.descriptionEn) || name;
+  const canonical = `/${m.code}/${loc}/products/${data.product.slug}`;
+  return {
+    title: name,
+    description: desc.slice(0, 180),
+    alternates: {
+      canonical,
+      languages: {
+        "ar-EG": `/eg/ar/products/${data.product.slug}`,
+        "en-EG": `/eg/en/products/${data.product.slug}`,
+      },
+    },
+    openGraph: {
+      title: name,
+      description: desc.slice(0, 180),
+      type: "website",
+      images: data.product.imageUrl ? [{ url: data.product.imageUrl }] : undefined,
+    },
+    twitter: { card: "summary_large_image", title: name, description: desc.slice(0, 180) },
+  };
+}
+
+export default async function ProductPage({ params }: { params: Promise<Params> }) {
   const { market, locale, slug } = await params;
   const m = getMarket(market);
   const loc = getLocale(locale);
   const data = getProductDetail(slug, m.code);
   if (!data) notFound();
 
-  return <ProductDetailClient data={data} marketCode={m.code} locale={loc} />;
+  const isAr = loc === "ar";
+  const prices = data.variants.map((v) => v.priceMinor).filter((p) => p > 0);
+  const minPrice = prices.length ? Math.min(...prices) : 0;
+  const inStock = data.variants.some((v) => v.availabilityState === "in_stock");
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: isAr ? data.product.nameAr : data.product.nameEn,
+    description: isAr ? data.product.descriptionAr : data.product.descriptionEn,
+    sku: data.product.skuPrefix,
+    image: data.product.gallery,
+    brand: { "@type": "Brand", name: isAr ? "قصر مجوهرات إيهاب وأخواته" : "EHAB GOLD" },
+    offers: {
+      "@type": "Offer",
+      priceCurrency: data.currency,
+      price: (minPrice / 100).toFixed(2),
+      availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      url: `/${m.code}/${loc}/products/${data.product.slug}`,
+    },
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <ProductDetailClient data={data} marketCode={m.code} locale={loc} />
+    </>
+  );
 }

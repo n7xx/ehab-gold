@@ -280,8 +280,9 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
   const effectiveCategory = params.category || parsed?.category;
   const effectiveKarat = params.karat || parsed?.karat;
   const effectiveColor = params.color || parsed?.color;
-  const effectiveMaxPrice = params.maxPriceMinor ?? parsed?.maxPriceMinor;
-  const effectiveMinPrice = params.minPriceMinor ?? parsed?.minPriceMinor;
+  const sane = (v: number | undefined) => (v !== undefined && Number.isFinite(v) && v > 0 ? v : undefined);
+  const effectiveMaxPrice = sane(params.maxPriceMinor) ?? parsed?.maxPriceMinor;
+  const effectiveMinPrice = sane(params.minPriceMinor) ?? parsed?.minPriceMinor;
   const effectiveBranch = params.branchSlug || parsed?.branchSlug;
 
   const where: string[] = ["p.status = 'active'"];
@@ -342,6 +343,12 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
       const sized = variants.find((v) => v.size_value === parsed.size);
       if (!sized) continue;
       selectedVar = sized;
+    }
+
+    if (parsed?.weightGrams) {
+      const targetMg = parsed.weightGrams * 1000;
+      const billableMg = selectedVar.gross_micro_grams - selectedVar.non_gold_micro_grams;
+      if (Math.abs(billableMg - targetMg) > targetMg * 0.2) continue;
     }
 
     const units = toPlainList<{

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { CartDrawer } from "./CartDrawer";
 
 export interface WishlistItemLocal {
   productId: string;
@@ -29,6 +30,7 @@ interface StoreContextValue {
   toggleCompare: (productId: string, label?: string) => void;
   clearCompare: () => void;
   toast: (text: string, tone?: ToastMsg["tone"]) => void;
+  openCart: () => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -41,6 +43,7 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
   const [wishlist, setWishlist] = useState<WishlistItemLocal[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
 
   const toast = useCallback((text: string, tone: ToastMsg["tone"] = "success") => {
     const id = `${Date.now()}_${Math.random()}`;
@@ -148,9 +151,10 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
 
   return (
     <StoreContext.Provider
-      value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, toggleCompare, clearCompare, toast }}
+      value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, toggleCompare, clearCompare, toast, openCart: () => setCartOpen(true) }}
     >
       {children}
+      <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} locale={locale} onChanged={refreshCart} />
       <div className="toast-container" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.tone}`}>
@@ -175,6 +179,7 @@ export function useStore() {
       toggleCompare: () => {},
       clearCompare: () => {},
       toast: () => {},
+      openCart: () => {},
     };
   }
   return ctx;

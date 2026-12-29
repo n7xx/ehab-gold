@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, Clock, AlertCircle } from "lucide-react";
 import { getDb, toPlain, toPlainList } from "@/lib/db";
+import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,21 @@ export default async function OrderConfirmationPage({
   const order = toPlain<Record<string, unknown>>(
     db.prepare("SELECT * FROM orders WHERE id = ? OR order_number = ? LIMIT 1").get(id, id)
   );
+  const ownerToken = await getOwnerToken();
+  const sessionUser = await getSessionUser();
+  const isStaff = sessionUser && ["admin", "sales", "finance"].includes(sessionUser.role);
+  const ownsOrder = order && ownerToken && order.owner_token === ownerToken;
+  if (order && !ownsOrder && !isStaff) {
+    return (
+      <div className="container section">
+        <div className="empty-state">
+          <h1 className="section-title">{isAr ? "تفاصيل الطلب خاصة بصاحبه" : "Order details are private"}</h1>
+          <p>{isAr ? "افتحي الرابط من نفس المتصفح اللي عملتي منه الطلب، أو تتبعي برقم الطلب ورقم الهاتف." : "Open this link from the browser used to order, or track with order number and phone."}</p>
+          <Link href={`${base}/track`} className="btn btn-dark btn-lg">{isAr ? "تتبع الطلب" : "Track order"}</Link>
+        </div>
+      </div>
+    );
+  }
   if (!order) {
     return (
       <div className="container section">
