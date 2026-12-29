@@ -31,7 +31,7 @@
   --border-dark: rgba(226, 191, 120, 0.22);
 
   /* Typography */
-  --font-display-ar: var(--font-display-ar-next), "Amiri", "Times New Roman", serif;
+  --font-display-ar: "29LT Azahar", var(--font-display-ar-next), "Amiri", "Times New Roman", serif;
   --font-body-ar: var(--font-body-ar-next), "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
   --font-display-en: var(--font-display-en-next), "Cormorant Garamond", Georgia, serif;
   --font-body-en: var(--font-body-en-next), "Inter", system-ui, -apple-system, sans-serif;
@@ -1934,3 +1934,53 @@ html[dir="ltr"] .hero-scrim {
 .category-card:hover { transform: translateY(-5px); border-color: var(--hairline-gold); box-shadow: var(--shadow-card); }
 .category-card-title { display: block; padding: 16px 18px 2px; color: var(--obsidian); }
 .category-card-count { display: block; padding: 0 18px 16px; }
+
+/* ==========================================================================
+   PREMIUM + CONTRAST PASS (Siwa Palace principle, Ehab Gold identity)
+   Clearer labels and states, high contrast, calm surfaces, no heavy shadow.
+   Headings: owner supplied 29LT Azahar. Body: IBM Plex Sans Arabic.
+   ========================================================================== */
+:root {
+  --ink: #1d1710;
+  --ink-secondary: #453a2c;
+  --ink-muted: #54462f;
+  --gold-dark: #6b4a17;
+  --border: #dccdb2;
+  --border-strong: #b49b72;
+}
+body { color: var(--ink); }
+.section-alt { background: #f4ecdc; }
+.section-subtitle, .faq-answer, .product-meta-line, .breadcrumbs { color: var(--ink-secondary); }
+.eyebrow { color: var(--gold-dark); }
+.rate-card-meta { color: #e6d9bd; }
+.ticker-meta, .ticker-link { color: #e6d9bd; }
+.demo-ribbon { color: #f3e5cb; }
+.hero-desc { color: #fff8ea; }
+.footer-col a, .site-footer { color: #eadfc6; }
+.footer-bottom { color: #c9b995; }
+.data-table td { color: var(--ink); }
+.data-table th { color: #f3e5cb; }
+.input::placeholder { color: #7a6a50; }
+.field-hint { color: var(--ink-muted); }
+.product-availability { color: #0f5132; font-weight: 700; }
+.badge-emerald { background: #dcf0e4; color: #0f5132; }
+.badge-burgundy { background: #f7dee1; color: #7c1d26; }
+.badge-amber { background: #fbeed3; color: #7a4a08; }
+.text-emerald { color: #0f5132; }
+.text-gold { color: var(--gold-dark); }
+.tab-pill { color: var(--ink); border-color: var(--border-strong); }
+.tab-pill[aria-selected="true"], .tab-pill.active { background: var(--obsidian); color: #f3e5cb; }
+.nav-link { color: #f3ead6; }
+.mega-col a { color: #f3ead6; }
+.mega-col h2 { color: #f0d9a8; }
+.btn-outline { color: var(--ink); border-color: #a98d5f; }
+.btn-outline:hover { color: #4d340d; background: rgba(201,164,92,0.12); }
+.panel { border-color: #ddcdaa; }
+.product-card, .category-card { border-color: #e2d3b4; }
+.category-card-count { color: var(--gold-dark); font-weight: 600; }
+.faq-item summary, .faq-item button { color: var(--ink); }
+.step-row { color: #f7efdd; }
+.admin-nav-link { color: #eadfc6; }
+h1, h2, h3, h4 { letter-spacing: 0; }
+.hero-title, .section-title, .brand-name-ar, .nav-link, .mega-col h2,
+.category-card-title, .footer-col h2 { font-family: var(--font-display); }

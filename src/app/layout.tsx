@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Amiri, IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
+import "./azahar-font.css";
 import "./globals.css";
 
 // Headings: Amiri, the naskh face in the spirit of the Al-Azhar font the
