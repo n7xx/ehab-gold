@@ -1,25 +1,9 @@
-"use client";
-
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import {
-  Search,
-  Heart,
-  ShoppingBag,
-  User,
-  Scale,
-  Home,
-  LayoutGrid,
-  Sparkles,
-  ChevronDown,
-  AlertTriangle,
-  Globe,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { BrandEmblem } from "./BrandEmblem";
-import { useStore } from "./StoreProvider";
+import { LangDirSync, SearchIsland, HeaderActions, MegaNav, MobileNav } from "./HeaderIslands";
 import { formatMarketTime, formatMoney, getMarket, type Locale, type MarketCode } from "@/lib/format";
 
 interface TickerRate {
@@ -45,54 +29,6 @@ export function SiteShell({
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
   const market = getMarket(marketCode);
-  const router = useRouter();
-  const pathname = usePathname();
-  const { cartCount, wishlist, compareIds } = useStore();
-
-  const [megaOpen, setMegaOpen] = useState(false);
-  const [searchQ, setSearchQ] = useState("");
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  // Sync HTML dir/lang dynamically on client navigation
-  useEffect(() => {
-    document.documentElement.lang = locale;
-    document.documentElement.dir = isAr ? "rtl" : "ltr";
-  }, [locale, isAr]);
-
-  // Escape closes mega-menu and returns focus to trigger
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (megaOpen) {
-          setMegaOpen(false);
-          triggerRef.current?.focus();
-        }
-        if (mobileSearchOpen) setMobileSearchOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [megaOpen, mobileSearchOpen]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQ.trim();
-    if (!q) {
-      router.push(`${base}/shop`);
-      return;
-    }
-    setMobileSearchOpen(false);
-    router.push(`${base}/search?q=${encodeURIComponent(q)}`);
-  };
-
-  // Preserve exact same path when switching AR <-> EN
-  const altLocale: Locale = isAr ? "en" : "ar";
-  const switchLangPath = pathname.replace(`/${marketCode}/${locale}`, `/${marketCode}/${altLocale}`) || `/${marketCode}/${altLocale}`;
-
-  const altMarket: MarketCode = marketCode === "eg" ? "sa" : "eg";
-  const switchMarketPath = pathname.replace(`/${marketCode}/${locale}`, `/${altMarket}/${locale}`) || `/${altMarket}/${locale}`;
-
   const mul = market.rateMultiplierFromEgp;
   const display24 = Math.round(rate.sell_24_minor * mul);
   const display21 = Math.round(rate.sell_21_minor * mul);
@@ -104,6 +40,7 @@ export function SiteShell({
       <a href="#main-content" className="skip-link">
         {isAr ? "انتقل إلى المحتوى الرئيسي" : "Skip to main content"}
       </a>
+      <LangDirSync locale={locale} />
 
       {/* Demo Environment Banner (Required by Section 02) */}
       <div className="demo-ribbon" role="note">
@@ -184,108 +121,74 @@ export function SiteShell({
             </span>
           </Link>
 
-          <form onSubmit={handleSearch} className="header-search-form" role="search">
-            <input
-              type="search"
-              className="header-search-input"
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              placeholder={
-                isAr
-                  ? "ابحثي: خاتم ٢١ مقاس ١٧ تحت ٣٠ ألف..."
-                  : "Search: 21k ring size 17 under 30k..."
-              }
-              aria-label={isAr ? "بحث ذكي في الكتالوج" : "Smart catalog search"}
-            />
-            <button type="submit" className="header-search-btn" aria-label={isAr ? "ابحث" : "Search"}>
-              <Search size={18} />
-            </button>
-          </form>
-
+          <SearchIsland base={base} isAr={isAr} />
           <div className="header-actions">
-            <button
-              type="button"
-              className="icon-action mobile-search-btn"
-              onClick={() => setMobileSearchOpen((v) => !v)}
-              aria-label={isAr ? "بحث" : "Search"}
-              aria-expanded={mobileSearchOpen}
-              data-mobile-search="true"
-            >
-              <Search size={20} />
-            </button>
-
-            <Link href={switchLangPath} className="lang-switch-btn" aria-label="Switch language">
-              {isAr ? "EN" : "عربي"}
-            </Link>
-
-            <Link
-              href={switchMarketPath}
-              className="icon-action desktop-only"
-              title={isAr ? "تبديل السوق (مصر / السعودية تجريبي)" : "Switch market (EG / SA preview)"}
-            >
-              <Globe size={17} />
-              <span>{marketCode.toUpperCase()}</span>
-            </Link>
-
-            <Link href={`${base}/compare`} className="icon-action desktop-only" aria-label={isAr ? "المقارنة" : "Compare"}>
-              <Scale size={19} />
-              {compareIds.length > 0 && <span className="action-badge">{compareIds.length}</span>}
-            </Link>
-
-            <Link href={`${base}/wishlist`} className="icon-action" aria-label={isAr ? "المفضلة" : "Wishlist"}>
-              <Heart size={19} />
-              {wishlist.length > 0 && <span className="action-badge">{wishlist.length}</span>}
-            </Link>
-
-            <Link href={`${base}/account`} className="icon-action desktop-only" aria-label={isAr ? "حسابي" : "Account"}>
-              <User size={19} />
-            </Link>
-
-            <Link href={`${base}/cart`} className="icon-action" aria-label={isAr ? "السلة" : "Cart"}>
-              <ShoppingBag size={19} />
-              {cartCount > 0 && <span className="action-badge">{cartCount}</span>}
-              <span className="desktop-only">{isAr ? "السلة" : "Bag"}</span>
-            </Link>
+            <HeaderActions base={base} isAr={isAr} marketCode={marketCode} locale={locale} />
           </div>
         </div>
-
-        {/* Mobile collapsible search */}
-        {mobileSearchOpen && (
-          <div className="container" style={{ paddingBottom: 12 }}>
-            <form onSubmit={handleSearch} className="flex gap-2">
-              <input
-                type="search"
-                className="header-search-input"
-                value={searchQ}
-                onChange={(e) => setSearchQ(e.target.value)}
-                placeholder={isAr ? "دبله ٢١ أو رمز EG-RNG-001..." : "Search rings, bands, SKU..."}
-                autoFocus
-              />
-              <button type="submit" className="btn btn-primary btn-sm">
-                {isAr ? "بحث" : "Go"}
-              </button>
-            </form>
-          </div>
-        )}
 
         {/* Primary Desktop Navigation */}
         <nav className="primary-nav" aria-label={isAr ? "القائمة الرئيسية" : "Primary navigation"}>
           <div className="container" style={{ position: "relative" }}>
             <ul className="primary-nav-list">
+              <MegaNav isAr={isAr} label={isAr ? "المشغولات" : "Jewelry"}>
+                <div className="container mega-grid">
+              <div className="mega-col">
+                <h2>{isAr ? "حسب نوع القطعة" : "By Category"}</h2>
+                <ul>
+                  <li><Link href={`${base}/shop`}>{isAr ? "كل المنتجات (120)" : "All Products (120)"}</Link></li>
+                  <li><Link href={`${base}/jewelry/rings`}>{isAr ? "خواتم وسوليتر" : "Rings & Solitaires"}</Link></li>
+                  <li><Link href={`${base}/jewelry/bands`}>{isAr ? "دبل ومحابس" : "Wedding Bands"}</Link></li>
+                  <li><Link href={`${base}/jewelry/necklaces`}>{isAr ? "سلاسل وعقود" : "Necklaces & Chains"}</Link></li>
+                  <li><Link href={`${base}/jewelry/bangles`}>{isAr ? "غوايش" : "Bangles"}</Link></li>
+                  <li><Link href={`${base}/jewelry/bracelets`}>{isAr ? "أساور وإنسيالات" : "Bracelets"}</Link></li>
+                  <li><Link href={`${base}/jewelry/earrings`}>{isAr ? "حلقان" : "Earrings"}</Link></li>
+                  <li><Link href={`${base}/jewelry/pendants`}>{isAr ? "دلايات" : "Pendants"}</Link></li>
+                  <li><Link href={`${base}/jewelry/sets`}>{isAr ? "أطقم وشبكات" : "Bridal Sets"}</Link></li>
+                  <li><Link href={`${base}/jewelry/anklets`}>{isAr ? "خلاخيل" : "Anklets"}</Link></li>
+                </ul>
+              </div>
+              <div className="mega-col">
+                <h2>{isAr ? "حسب العيار" : "By Karat"}</h2>
+                <ul>
+                  <li><Link href={`${base}/shop?karat=24`}>{isAr ? "ذهب عيار 24 (سبائك صافية)" : "24K Pure Gold"}</Link></li>
+                  <li><Link href={`${base}/shop?karat=21`}>{isAr ? "ذهب عيار 21 (المشغولات المصرية)" : "21K Egyptian Gold"}</Link></li>
+                  <li><Link href={`${base}/shop?karat=18`}>{isAr ? "ذهب عيار 18 (التصميمات العصرية)" : "18K Fine Jewelry"}</Link></li>
+                  <li><Link href={`${base}/shop?karat=14`}>{isAr ? "ذهب عيار 14" : "14K Gold"}</Link></li>
+                </ul>
+                <h2 style={{ marginTop: 18 }}>{isAr ? "الاستثمار والادخار" : "Bullion"}</h2>
+                <ul>
+                  <li><Link href={`${base}/bullion/bars`}>{isAr ? "السبائك المغلفة" : "Gold Bars"}</Link></li>
+                  <li><Link href={`${base}/bullion/coins`}>{isAr ? "الجنيهات وأجزاؤها" : "Gold Coins"}</Link></li>
+                  <li><Link href={`${base}/bullion/compare`}>{isAr ? "مقارنة تكلفة الجرام" : "Compare Per-Gram"}</Link></li>
+                  <li><Link href={`${base}/bullion/planner`}>{isAr ? "مخطط ميزانية الادخار" : "Bullion Planner"}</Link></li>
+                </ul>
+              </div>
+              <div className="mega-col">
+                <h2>{isAr ? "الخدمات الخاصة" : "Concierge Services"}</h2>
+                <ul>
+                  <li><Link href={`${base}/bridal/builder`}>{isAr ? "كوّني شبكتك حسب ميزانيتك" : "Bridal Suite Builder"}</Link></li>
+                  <li><Link href={`${base}/gifts/finder`}>{isAr ? "مساعد اختيار الهدية" : "Gift Finder"}</Link></li>
+                  <li><Link href={`${base}/custom`}>{isAr ? "تصميم خاص حسب الطلب" : "Custom Design"}</Link></li>
+                  <li><Link href={`${base}/engraving`}>{isAr ? "خدمة النقش بالليزر" : "Engraving Preview"}</Link></li>
+                  <li><Link href={`${base}/exchange`}>{isAr ? "استبدال الذهب القديم" : "Gold Exchange"}</Link></li>
+                  <li><Link href={`${base}/repairs`}>{isAr ? "الصيانة وتعديل المقاس" : "Repairs & Resizing"}</Link></li>
+                  <li><Link href={`${base}/certificates/verify`}>{isAr ? "التحقق من شهادة قطعة" : "Verify Certificate"}</Link></li>
+                </ul>
+              </div>
+              <div className="mega-feature">
+                <Image src="/images/cat-sets.jpg" alt={isAr ? "تشكيلة الشبكة الملكية" : "Bridal Suite"}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
+                <p className="text-sm" style={{ color: "#DED7C9", marginBottom: 8 }}>
+                  {isAr ? "اختاري شبكتك قطعة بقطعة ضمن ميزانيتك" : "Compose your bridal suite piece by piece"}
+                </p>
+                <Link href={`${base}/bridal/builder`} className="btn btn-primary btn-sm w-full">
+                  {isAr ? "ابدئي الآن" : "Start Building"}
+                </Link>
+              </div>
+                </div>
+              </MegaNav>
               <li>
-                <button
-                  ref={triggerRef}
-                  type="button"
-                  className="nav-link"
-                  aria-expanded={megaOpen}
-                  onClick={() => setMegaOpen((o) => !o)}
-                >
-                  {isAr ? "المشغولات" : "Jewelry"}
-                  <ChevronDown size={14} />
-                </button>
-              </li>
-              <li>
-                <Link href={`${base}/bridal/builder`} className={`nav-link ${pathname.includes("/bridal") ? "active" : ""}`}>
+                <Link href={`${base}/bridal/builder`} className="nav-link">
                   {isAr ? "كوّني شبكتك" : "Bridal Builder"}
                 </Link>
               </li>
@@ -327,66 +230,6 @@ export function SiteShell({
             </ul>
           </div>
         </nav>
-
-        {/* Accessible Mega-Menu */}
-        {megaOpen && (
-          <div className="mega-menu" role="region" aria-label={isAr ? "أقسام المشغولات" : "Jewelry categories"}>
-            <div className="container mega-grid">
-              <div className="mega-col">
-                <h2>{isAr ? "حسب نوع القطعة" : "By Category"}</h2>
-                <ul>
-                  <li><Link href={`${base}/shop`} onClick={() => setMegaOpen(false)}>{isAr ? "كل المنتجات (120)" : "All Products (120)"}</Link></li>
-                  <li><Link href={`${base}/jewelry/rings`} onClick={() => setMegaOpen(false)}>{isAr ? "خواتم وسوليتر" : "Rings & Solitaires"}</Link></li>
-                  <li><Link href={`${base}/jewelry/bands`} onClick={() => setMegaOpen(false)}>{isAr ? "دبل ومحابس" : "Wedding Bands"}</Link></li>
-                  <li><Link href={`${base}/jewelry/necklaces`} onClick={() => setMegaOpen(false)}>{isAr ? "سلاسل وعقود" : "Necklaces & Chains"}</Link></li>
-                  <li><Link href={`${base}/jewelry/bangles`} onClick={() => setMegaOpen(false)}>{isAr ? "غوايش" : "Bangles"}</Link></li>
-                  <li><Link href={`${base}/jewelry/bracelets`} onClick={() => setMegaOpen(false)}>{isAr ? "أساور وإنسيالات" : "Bracelets"}</Link></li>
-                  <li><Link href={`${base}/jewelry/earrings`} onClick={() => setMegaOpen(false)}>{isAr ? "حلقان" : "Earrings"}</Link></li>
-                  <li><Link href={`${base}/jewelry/pendants`} onClick={() => setMegaOpen(false)}>{isAr ? "دلايات" : "Pendants"}</Link></li>
-                  <li><Link href={`${base}/jewelry/sets`} onClick={() => setMegaOpen(false)}>{isAr ? "أطقم وشبكات" : "Bridal Sets"}</Link></li>
-                  <li><Link href={`${base}/jewelry/anklets`} onClick={() => setMegaOpen(false)}>{isAr ? "خلاخيل" : "Anklets"}</Link></li>
-                </ul>
-              </div>
-              <div className="mega-col">
-                <h2>{isAr ? "حسب العيار" : "By Karat"}</h2>
-                <ul>
-                  <li><Link href={`${base}/shop?karat=24`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 24 (سبائك صافية)" : "24K Pure Gold"}</Link></li>
-                  <li><Link href={`${base}/shop?karat=21`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 21 (المشغولات المصرية)" : "21K Egyptian Gold"}</Link></li>
-                  <li><Link href={`${base}/shop?karat=18`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 18 (التصميمات العصرية)" : "18K Fine Jewelry"}</Link></li>
-                  <li><Link href={`${base}/shop?karat=14`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 14" : "14K Gold"}</Link></li>
-                </ul>
-                <h2 style={{ marginTop: 18 }}>{isAr ? "الاستثمار والادخار" : "Bullion"}</h2>
-                <ul>
-                  <li><Link href={`${base}/bullion/bars`} onClick={() => setMegaOpen(false)}>{isAr ? "السبائك المغلفة" : "Gold Bars"}</Link></li>
-                  <li><Link href={`${base}/bullion/coins`} onClick={() => setMegaOpen(false)}>{isAr ? "الجنيهات وأجزاؤها" : "Gold Coins"}</Link></li>
-                  <li><Link href={`${base}/bullion/compare`} onClick={() => setMegaOpen(false)}>{isAr ? "مقارنة تكلفة الجرام" : "Compare Per-Gram"}</Link></li>
-                  <li><Link href={`${base}/bullion/planner`} onClick={() => setMegaOpen(false)}>{isAr ? "مخطط ميزانية الادخار" : "Bullion Planner"}</Link></li>
-                </ul>
-              </div>
-              <div className="mega-col">
-                <h2>{isAr ? "الخدمات الخاصة" : "Concierge Services"}</h2>
-                <ul>
-                  <li><Link href={`${base}/bridal/builder`} onClick={() => setMegaOpen(false)}>{isAr ? "كوّني شبكتك حسب ميزانيتك" : "Bridal Suite Builder"}</Link></li>
-                  <li><Link href={`${base}/gifts/finder`} onClick={() => setMegaOpen(false)}>{isAr ? "مساعد اختيار الهدية" : "Gift Finder"}</Link></li>
-                  <li><Link href={`${base}/custom`} onClick={() => setMegaOpen(false)}>{isAr ? "تصميم خاص حسب الطلب" : "Custom Design"}</Link></li>
-                  <li><Link href={`${base}/engraving`} onClick={() => setMegaOpen(false)}>{isAr ? "خدمة النقش بالليزر" : "Engraving Preview"}</Link></li>
-                  <li><Link href={`${base}/exchange`} onClick={() => setMegaOpen(false)}>{isAr ? "استبدال الذهب القديم" : "Gold Exchange"}</Link></li>
-                  <li><Link href={`${base}/repairs`} onClick={() => setMegaOpen(false)}>{isAr ? "الصيانة وتعديل المقاس" : "Repairs & Resizing"}</Link></li>
-                  <li><Link href={`${base}/certificates/verify`} onClick={() => setMegaOpen(false)}>{isAr ? "التحقق من شهادة قطعة" : "Verify Certificate"}</Link></li>
-                </ul>
-              </div>
-              <div className="mega-feature">
-                <Image src="/images/cat-sets.jpg" alt={isAr ? "تشكيلة الشبكة الملكية" : "Bridal Suite"}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
-                <p className="text-sm" style={{ color: "#DED7C9", marginBottom: 8 }}>
-                  {isAr ? "اختاري شبكتك قطعة بقطعة ضمن ميزانيتك" : "Compose your bridal suite piece by piece"}
-                </p>
-                <Link href={`${base}/bridal/builder`} className="btn btn-primary btn-sm w-full" onClick={() => setMegaOpen(false)}>
-                  {isAr ? "ابدئي الآن" : "Start Building"}
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
       </header>
 
       <main id="main-content">{children}</main>
@@ -454,8 +297,8 @@ export function SiteShell({
                 : "© 2026 EHAB GOLD — Demo environment • No live charges"}
             </span>
             <div className="flex items-center gap-4">
-              <Link href={switchLangPath}>{isAr ? "English" : "العربية"}</Link>
-              <Link href={switchMarketPath}>
+              <Link href={`/${marketCode}/${isAr ? "en" : "ar"}`}>{isAr ? "English" : "العربية"}</Link>
+              <Link href={`/${marketCode === "eg" ? "sa" : "eg"}/${locale}`}>
                 {marketCode === "eg"
                   ? isAr ? "معاينة السعودية (SAR)" : "Preview Saudi (SAR)"
                   : isAr ? "العودة لمصر (EGP)" : "Back to Egypt (EGP)"}
@@ -466,29 +309,7 @@ export function SiteShell({
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="mobile-bottom-nav" aria-label={isAr ? "تنقل الهاتف" : "Mobile navigation"}>
-        <Link href={base} className={`mobile-nav-item ${pathname === base ? "active" : ""}`}>
-          <Home size={19} />
-          <span>{isAr ? "الرئيسية" : "Home"}</span>
-        </Link>
-        <Link href={`${base}/shop`} className={`mobile-nav-item ${pathname.includes("/shop") || pathname.includes("/jewelry") ? "active" : ""}`}>
-          <LayoutGrid size={19} />
-          <span>{isAr ? "الأقسام" : "Shop"}</span>
-        </Link>
-        <Link href={`${base}/bridal/builder`} className={`mobile-nav-item ${pathname.includes("/bridal") ? "active" : ""}`}>
-          <Sparkles size={19} />
-          <span>{isAr ? "الشبكة" : "Bridal"}</span>
-        </Link>
-        <Link href={`${base}/wishlist`} className={`mobile-nav-item ${pathname.includes("/wishlist") ? "active" : ""}`}>
-          <Heart size={19} />
-          <span>{isAr ? "المفضلة" : "Saved"}</span>
-        </Link>
-        <Link href={`${base}/account`} className={`mobile-nav-item ${pathname.includes("/account") ? "active" : ""}`}>
-          <User size={19} />
-          <span>{isAr ? "حسابي" : "Account"}</span>
-        </Link>
-      </nav>
+      <MobileNav base={base} isAr={isAr} />
     </>
   );
 }
