@@ -1,6 +1,6 @@
 # MUSE_PROGRESS — Ehab Gold 45 tasks
 
-آخر تحديث: 2026-12-29 (بداية التنفيذ). الفرع: production/ehab-gold-upgrade. آخر كوميت معروف عند البداية: 1b3dd7f.
+آخر تحديث: 2026-12-29 بعد دفعتين منشورتين. الفرع: production/ehab-gold-upgrade. الدومين التجريبي https://ehab-gold.vercel.app/eg/ar بيرد 200 وسعر Gramaty حي.
 الحالات: TODO / DOING / VERIFIED / BLOCKED. لا VERIFIED من غير دليل مذكور.
 
 | ID | المهمة | الحالة | الصفحات | الملفات | الدليل | الاختبارات | بلوكر |
@@ -15,19 +15,19 @@
 | T08 | Refine color and components | DOING | كل الصفحات | globals.css | حالات focus/disabled/error/empty | typecheck |  |
 | T09 | Brand every browser surface | VERIFIED | browser | icon.svg, manifest | أيقونات وOG مولدة وقت البناء | build |  |
 | T10 | Asset inventory | VERIFIED | public | ASSETS.md | 32 ملف 5886KB | فحص أبعاد | حقوق صور حقيقية مالك |
-| T11 | Reframe campaigns | TODO | | | | | |
-| T12 | Normalize catalog photography | TODO | | | | | |
-| T13 | Improve detail galleries | TODO | | | | | |
+| T11 | Reframe campaigns | DOING | hero | hero images | crop موبايل وديسكتوب منفصل قائم | سكرينات | صور حملة حقيقية مالك |
+| T12 | Normalize catalog photography | DOING | catalog | ProductCard | 4:5 وsizes وlazy عبر next/image | sweep | تصوير منتجات حقيقي مالك |
+| T13 | Improve detail galleries | DOING | product gallery | ProductDetailClient | thumbnails وzoom dialog وEscape | typecheck | صور macro حقيقية مالك |
 | T14 | Optimize delivery | DOING | صور | public/images | ضغط JPG من 5792 إلى 2491KB محليا | قياس حجم | رفع ثنائي عبر snapshot غير مضمون |
 | T15 | Header and mobile navigation | DOING | header | SiteShell, globals.css | بحث موبايل ظاهر + فيض هيدر اتصلح | overflow 0 عند 390 |  |
 | T16 | Homepage | DOING | home |  | هيرو وسعر وأقسام وخدمات وفرع قائمة | سكرينات | صور حقيقية مالك |
-| T17 | Category and collection pages | TODO | | | | | |
+| T17 | Category and collection pages | DOING | shop/category | CatalogClient | فلاتر وdrawer موبايل وURL | sweep 200 |  |
 | T18 | Search | VERIFIED | search | arabic.ts, search page | دبله ٢١ وسقف ووزن وفلاتر | tests 15/15 + sweep 200 |  |
 | T19 | Cards quick view wishlist comparison | DOING | cards | ProductCard | مفضلة ومقارنة وتوفر | sweep | quick view غير موجود |
-| T20 | Remaining content pages | TODO | | | | | |
+| T20 | Remaining content pages | DOING | content pages | ROUTES.md | جرد وروابط مكسورة اتصلحت | sweep | بيانات فروع وسياسات معتمدة مالك |
 | T21 | Product decision panel | VERIFIED | product | ProductDetailClient | sticky bar موبايل ظاهر ومتحقق | Playwright |  |
-| T22 | Real jewelry sizing | TODO | | | | | |
-| T23 | Price confidence | TODO | | | | | |
+| T22 | Real jewelry sizing | DOING | sizing | size-guide, PDP | مقاسات متغيرات ودليل | tests | جدول مقاسات معتمد مالك |
+| T23 | Price confidence | VERIFIED | product/checkout | PDP, checkout | تفكيك معدن ومصنعية وفصوص وقفل 5 دقائق | tests 15/15 |  |
 | T24 | Bag and cart | VERIFIED | cart | CartDrawer | drawer وundo وEscape متحقق آليا | Playwright |  |
 | T25 | Checkout | VERIFIED | checkout | checkout page | 3 خطوات وأخطاء inline وautocomplete | typecheck |  |
 | T26 | Payment and recovery | DOING | payment | checkout | مفتاح إعادة محاولة جديد | tests | بوابة دفع حقيقية مالك |
@@ -39,17 +39,17 @@
 | T32 | Gold prices and calculations | DOING | prices | prices page | تاريخ أحدث 24 | typecheck |  |
 | T33 | Validate quotations | VERIFIED | pricing | pricing.ts | مثال 21650/19650 | tests 15/15 |  |
 | T34 | Persistence and inventory | BLOCKED |  |  |  |  | PostgreSQL دائم وبيانات اتصال مالك |
-| T35 | Admin access | TODO | | | | | |
-| T36 | Admin workflows | TODO | | | | | |
-| T37 | Backend speed | TODO | | | | | |
-| T38 | Production safeguards | TODO | | | | | |
+| T35 | Admin access | DOING | admin | bootstrap-admin | RBAC وbootstrap بلا كلمة سر في Git | فحص كود | MFA واستعادة بريد مالك |
+| T36 | Admin workflows | DOING | admin | admin page | منتجات وطلبات وأسعار maker-checker | فحص كود | CRUD أوسع لاحق |
+| T37 | Backend speed | DOING | backend |  | API محلي سريع، بلا قياس p95 رسمي | Lighthouse TBT 40ms موبايل | قياس حمل لاحق |
+| T38 | Production safeguards | DOING | security | SECURITY_CHECKLIST.md | محاكي مقفول خارج demo وملكية طلب | tests | بوابة دفع وRedis مالك |
 | T39 | Motion and accessibility | DOING | كل الصفحات | globals.css | reduced motion وfocus وEscape drawer | Playwright |  |
 | T40 | Full responsive sweep | DOING | 20 route x 5 widths | sweep.mjs | 100 فحص، فيض موبايل اتصلح، admin 401 | Playwright |  |
 | T41 | SEO | DOING | seo | sitemap, product metadata | JSON-LD وإصلاح روابط | تحقق حي sitemap |  |
 | T42 | Lighthouse and speed | DOING | home | Lighthouse | موبايل 89 ديسكتوب 99 وصول 100 | قياس فعلي محلي | ليس 100 موبايل، جولة واحدة |
 | T43 | Release checks | DOING | repo |  | lint/typecheck/tests/build ناجحة | 15/15 | CI workflows صلاحية |
 | T44 | GitHub and Vercel | DOING | vercel |  | نشر production تجريبي 200 | curl حي |  |
-| T45 | Final visual review and handover | TODO | | | | | |
+| T45 | Final visual review and handover | DOING | final | SCREENSHOTS_MAP.md | مقارنة موثقة بحدود صريحة | سكرينات جديدة | صور S01-S15 الأصلية غير متاحة كملفات |
 
 ## سجل الدفعات
 
@@ -67,3 +67,5 @@
 المهمة التالية: T01
 
 - دفعة 2: بحث موبايل وفيض، P0 دفع/bridal/حجز/أسعار/نقاء، إنشاء حساب، Lighthouse محلي موبايل 89 وديسكتوب 99 ووصول 100 وSEO 69 بسبب noindex التجريبي.
+
+المهمة التالية عند الاستكمال: قاعدة PostgreSQL وبوابة دفع وبيانات وصور حقيقية من المالك، ثم قياس Lighthouse منشور ثلاث جولات.
