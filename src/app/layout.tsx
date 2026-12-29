@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Naskh_Arabic, IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
+import { Amiri, IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
 import "./globals.css";
 
-const notoNaskh = Noto_Naskh_Arabic({
+// Headings: Amiri, the naskh face in the spirit of the Al-Azhar font the
+// owner chose. Body stays IBM Plex Sans Arabic.
+const amiri = Amiri({
   subsets: ["arabic"],
-  weight: ["600", "700"],
+  weight: ["400", "700"],
   variable: "--font-display-ar-next",
   display: "swap",
 });
@@ -122,7 +124,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="ar"
       dir="rtl"
-      className={`${notoNaskh.variable} ${ibmPlexArabic.variable} ${cormorant.variable} ${inter.variable}`}
+      className={`${amiri.variable} ${ibmPlexArabic.variable} ${cormorant.variable} ${inter.variable}`}
       suppressHydrationWarning
     >
       <body>
