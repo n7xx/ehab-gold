@@ -160,12 +160,21 @@ export async function flushToPostgres(force = false): Promise<boolean> {
           const shared = meta.filter((m) => sqliteCols.includes(m.column));
           if (!shared.length) continue;
           const rows = db.prepare(`SELECT ${shared.map((m) => m.column).join(",")} FROM ${table}`).all() as Record<string, unknown>[];
-          for (const row of rows) {
-            const names = shared.map((m) => `"${m.column}"`).join(",");
-            const params = shared.map((_, i) => `$${i + 1}`).join(",");
+          const names = shared.map((m) => `"${m.column}"`).join(",");
+          const chunkSize = Math.max(1, Math.floor(60000 / shared.length));
+          for (let i = 0; i < rows.length; i += chunkSize) {
+            const chunk = rows.slice(i, i + chunkSize);
+            const values: unknown[] = [];
+            const tuples = chunk.map((row, r) => {
+              const ph = shared.map((m, c) => {
+                values.push(toPg(row[m.column], m.type));
+                return `$${r * shared.length + c + 1}`;
+              });
+              return `(${ph.join(",")})`;
+            });
             await client.query(
-              `INSERT INTO "${table}" (${names}) VALUES (${params}) ON CONFLICT DO NOTHING`,
-              shared.map((m) => toPg(row[m.column], m.type)),
+              `INSERT INTO "${table}" (${names}) VALUES ${tuples.join(",")} ON CONFLICT DO NOTHING`,
+              values,
             );
           }
         }
