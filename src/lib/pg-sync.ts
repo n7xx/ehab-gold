@@ -97,20 +97,29 @@ export async function loadFromPostgres(): Promise<{ tables: number; rows: number
       db.exec("BEGIN;");
       for (const table of tables) {
         const meta = cols.get(table)!;
-        const sqliteCols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+        const colInfo = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; notnull: number; dflt_value: string | null }[];
+        const sqliteCols = colInfo.map((c) => c.name);
         const shared = meta.map((m) => m.column).filter((c) => sqliteCols.includes(c));
         if (!shared.length) continue;
+        const missing = colInfo.filter((c) => !shared.includes(c.name) && c.notnull && c.dflt_value === null);
+        const insertCols = [...shared, ...missing.map((c) => c.name)];
         const res = await client.query(`SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}"`);
         db.prepare(`DELETE FROM ${table}`).run();
         if (!res.rows.length) continue;
         const stmt = db.prepare(
-          `INSERT OR REPLACE INTO ${table} (${shared.join(",")}) VALUES (${shared.map(() => "?").join(",")})`,
+          `INSERT OR REPLACE INTO ${table} (${insertCols.join(",")}) VALUES (${insertCols.map(() => "?").join(",")})`,
         );
         for (const row of res.rows) {
-          stmt.run(...shared.map((c) => {
+          const values = shared.map((c) => {
             const v = fromPg(row[c]);
             return (v === null && c.endsWith("_at") ? new Date().toISOString() : v) as never;
-          }));
+          });
+          for (const c of missing) {
+            values.push((c.name.endsWith("_at") ? new Date().toISOString()
+              : c.name.endsWith("_json") ? "[]"
+              : /INT|REAL|NUM/.test(c.type) ? 0 : "") as never);
+          }
+          stmt.run(...values);
           total++;
         }
       }
