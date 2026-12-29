@@ -28,6 +28,20 @@ export function getDb(): DatabaseSync {
   if (!globalForDb.__ehabGoldSchemaReady) {
     initSchema(globalForDb.__ehabGoldDb);
     globalForDb.__ehabGoldSchemaReady = true;
+    // Fresh deployments (e.g. Vercel preview with ephemeral /tmp SQLite)
+    // must not 500 on an empty catalog: seed demo data once when empty.
+    // Production with a real database is unaffected because products exist,
+    // and DEMO_MODE=false never creates demo accounts.
+    try {
+      const count = (globalForDb.__ehabGoldDb.prepare("SELECT COUNT(*) as c FROM products").get() as { c: number }).c;
+      if (count === 0 && process.env.DEMO_MODE === "true") {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { runSeed } = require("./seed") as typeof import("./seed");
+        runSeed();
+      }
+    } catch (err) {
+      console.error("auto-seed failed", err);
+    }
   }
   return globalForDb.__ehabGoldDb;
 }
