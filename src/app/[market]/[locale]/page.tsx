@@ -107,11 +107,11 @@ export default async function HomePage({
               {isAr ? "قصر مجوهرات إيهاب وأخواته • فرع السيوف" : "EHAB GOLD PALACE • EL-SEYOUF"}
             </span>
             <h1 className="hero-title">
-              {isAr ? "شبكتك، قطعة قطعة" : "Your Shabka, Piece by Piece"}
+              {isAr ? "ذهب يليق بحكايتك" : "Gold Worthy of Your Story"}
             </h1>
             <p className="hero-desc">
               {isAr
-                ? "اختاري الدبلة والخاتم وباقي التفاصيل على ذوقك وميزانيتك، مع وضوح كامل في وزن الذهب والمصنعية وصلاحية السعر."
+                ? "تشكيلة استثنائية من المجوهرات الذهبية صُممت لترافق أجمل لحظات حياتك، بسعر السوق المصري الحي ووضوح كامل في الوزن والمصنعية."
                 : "Select your bands, engagement ring, and bridal details to match your taste and budget with complete price and weight transparency."}
             </p>
             <div className="hero-actions">
@@ -120,7 +120,7 @@ export default async function HomePage({
                 {isAr ? "كوّني شبكتك" : "Build Your Shabka"}
               </Link>
               <Link href={`${base}/shop`} className="btn btn-outline-light btn-lg">
-                {isAr ? "استكشفي كل الذهب" : "Explore All Gold"}
+                {isAr ? "اكتشفي المجموعة" : "Discover the Collection"}
                 <Arrow size={17} />
               </Link>
             </div>
