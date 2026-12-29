@@ -14,3 +14,9 @@
 - env validation في src/lib/env.ts.
 - bootstrap: npm run bootstrap-admin بمتغيرات ADMIN_EMAIL وADMIN_BOOTSTRAP_PASSWORD وADMIN_USERNAME=ehabgold_admin.
 - طبقة البيانات الحالية SQLite للعرض؛ التبديل الفعلي لPostgres يحتاج تنفيذ طبقة Async واختبارها على قاعدة Neon حقيقية قبل الإطلاق التجاري.
+
+## تحديث الربط الفعلي
+- قاعدة Neon المجانية ehab-gold-db في eu-central-1 مربوطة بمشروع Vercel للإنتاج والمعاينة ومتغيرات الاتصال في Vercel Env.
+- طبقة src/lib/postgres.ts: Pool صغير، migration runner آمن بقفل advisory وجدول schema_migrations وتطبيق 001_init مرة واحدة داخل Transaction.
+- فحص حي: GET /api/health/db يطبق migrations عند الحاجة ثم يختبر كتابة وقراءة وحذف سجل probe ويعيد عدد الجداول من غير أي أسرار.
+- حدود صريحة: تشغيل المتجر الحالي ما زال SQLite للعرض التجريبي؛ نقل طبقة البيانات كلها لPostgres Async خطوة لاحقة قبل الإطلاق التجاري، ولا ادعاء أن الطلبات الحالية محفوظة في Neon.
