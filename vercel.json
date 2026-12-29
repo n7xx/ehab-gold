@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/cron/gold-prices", "schedule": "* * * * *" }
+    {
+      "path": "/api/cron/gold-prices",
+      "schedule": "0 8 * * *"
+    }
   ]
 }
