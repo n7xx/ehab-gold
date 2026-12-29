@@ -107,7 +107,10 @@ export async function loadFromPostgres(): Promise<{ tables: number; rows: number
           `INSERT OR REPLACE INTO ${table} (${shared.join(",")}) VALUES (${shared.map(() => "?").join(",")})`,
         );
         for (const row of res.rows) {
-          stmt.run(...shared.map((c) => fromPg(row[c]) as never));
+          stmt.run(...shared.map((c) => {
+            const v = fromPg(row[c]);
+            return (v === null && c.endsWith("_at") ? new Date().toISOString() : v) as never;
+          }));
           total++;
         }
       }
@@ -203,6 +206,6 @@ export function startPostgresSync(): void {
   if (!postgresConfigured()) return;
   const timer = setInterval(() => {
     flushToPostgres().catch((err) => console.error("postgres flush failed", err));
-  }, 1500);
+  }, 8000);
   timer.unref?.();
 }

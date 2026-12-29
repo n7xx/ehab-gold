@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { postgresHealth } from "@/lib/postgres";
-import { flushToPostgres, postgresSyncLoaded } from "@/lib/pg-sync";
+import { postgresSyncLoaded } from "@/lib/pg-sync";
 import { getDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await flushToPostgres().catch(() => false);
     const health = await postgresHealth();
     const counts = {
       products: (getDb().prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number }).n,
