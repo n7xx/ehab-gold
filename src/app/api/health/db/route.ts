@@ -15,7 +15,7 @@ export async function GET() {
       orders: (getDb().prepare("SELECT COUNT(*) AS n FROM orders").get() as { n: number }).n,
     };
     return NextResponse.json(
-      { ok: health.connected && health.probe, provider: "neon-postgres", runtimeSourceOfTruth: health.configured ? "neon-postgresql" : "sqlite-local", syncLoaded: postgresSyncLoaded(), counts, ...health },
+      { ok: health.connected && health.probe, provider: "neon-postgres", runtimeSourceOfTruth: health.configured ? "neon-postgresql" : "sqlite-local", syncLoaded: postgresSyncLoaded(), syncError: (globalThis as Record<string, unknown>).__ehabPgSyncError ?? null, counts, ...health },
       { status: health.connected ? 200 : 503, headers: { "Cache-Control": "no-store" } },
     );
   } catch {
