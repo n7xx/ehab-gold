@@ -107,7 +107,7 @@ export default async function HomePage({
               {isAr ? "قصر مجوهرات إيهاب وأخواته • فرع السيوف" : "EHAB GOLD PALACE • EL-SEYOUF"}
             </span>
             <h1 className="hero-title">
-              {isAr ? "ذهب يليق بحكايتك" : "Gold Worthy of Your Story"}
+              {isAr ? "ذهب يليق بحكايتـك" : "Gold Worthy of Your Story"}
             </h1>
             <p className="hero-desc">
               {isAr
@@ -135,7 +135,7 @@ export default async function HomePage({
             <div>
               <span className="eyebrow">{isAr ? "شفافية التسعير" : "Transparent Rates"}</span>
               <h2 id="rates-heading" className="section-title">
-                {isAr ? "أسعار واضحة قبل قرار الشراء" : "Clear Gold Rates"}
+                {isAr ? "أسعار واضحة قبل قرار الشـراء" : "Clear Gold Rates"}
               </h2>
               <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
                 {isAr
@@ -180,7 +180,7 @@ export default async function HomePage({
             <div>
               <span className="eyebrow">{isAr ? "الأقسام" : "Collections"}</span>
               <h2 id="cat-heading" className="section-title">
-                {isAr ? "اختاري حسب القطعة" : "Shop by Piece"}
+                {isAr ? "اختاري حسب القطعـة" : "Shop by Piece"}
               </h2>
             </div>
             <Link href={`${base}/shop`} className="btn-link text-sm flex items-center gap-1">
@@ -214,7 +214,7 @@ export default async function HomePage({
             <div>
               <span className="eyebrow">{isAr ? "وصل حديثًا" : "New Arrivals"}</span>
               <h2 id="new-heading" className="section-title">
-                {isAr ? "مختارات جاهزة في فرع السيوف" : "Ready at El-Seyouf Showroom"}
+                {isAr ? "مختارات جاهزة في فرع السيـوف" : "Ready at El-Seyouf Showroom"}
               </h2>
             </div>
             <Link href={`${base}/shop?availability=in_stock`} className="btn-link text-sm">
@@ -377,7 +377,7 @@ export default async function HomePage({
             <div>
               <span className="eyebrow">{isAr ? "خدمات تميز المعرض" : "Palace Services"}</span>
               <h2 id="gifts-heading" className="section-title">
-                {isAr ? "هدايا وخدمات مصممة حولك" : "Gifts & Concierge Services"}
+                {isAr ? "هدايا وخدمات مصممة حولـك" : "Gifts & Concierge Services"}
               </h2>
             </div>
           </div>
@@ -388,9 +388,9 @@ export default async function HomePage({
               { href: "/exchange", tAr: "استبدال الذهب القديم", tEn: "Gold Exchange", dAr: "حساب نطاق أولي ثم حجز فحص مستقل بفاتورة منفصلة.", dEn: "Indicative estimate plus formal branch appraisal." },
               { href: "/repairs", tAr: "الصيانة وتعديل المقاس", tEn: "Repairs & Resizing", dAr: "رقم متابعة وتوثيق الوزن قبل وبعد الخدمة.", dEn: "Tracked weight-verified workshop care." },
             ].map((s) => (
-              <Link href={`${base}${s.href}`} key={s.href} className="rate-card" style={{ padding: 22 }}>
-                <span className="font-bold text-lg" style={{ color: "var(--charcoal)" }}>{isAr ? s.tAr : s.tEn}</span>
-                <p className="text-sm text-secondary" style={{ margin: "6px 0 12px" }}>{isAr ? s.dAr : s.dEn}</p>
+              <Link href={`${base}${s.href}`} key={s.href} className="service-card">
+                <span className="service-card-title">{isAr ? s.tAr : s.tEn}</span>
+                <p className="service-card-desc">{isAr ? s.dAr : s.dEn}</p>
                 <span className="btn-link text-sm">{isAr ? "افتح الخدمة ←" : "Open service →"}</span>
               </Link>
             ))}
@@ -404,7 +404,7 @@ export default async function HomePage({
           <div>
             <span className="eyebrow">{isAr ? "المعرض الرئيسي" : "Flagship Showroom"}</span>
             <h2 id="branch-heading" className="section-title">
-              {isAr ? "زورينا في فرع السيوف بالإسكندرية" : "Visit Our El-Seyouf Showroom"}
+              {isAr ? "زورينا في فرع السيوف بالإسكندريـة" : "Visit Our El-Seyouf Showroom"}
             </h2>
             <p className="mt-4 text-secondary">
               {isAr ? branch?.address_ar : branch?.address_en}
@@ -443,7 +443,7 @@ export default async function HomePage({
             <div>
               <span className="eyebrow">{isAr ? "الثقة والمعرفة" : "Trust & Knowledge"}</span>
               <h2 id="trust-heading" className="section-title">
-                {isAr ? "افهم كل تفصيلة قبل ما تدفع" : "Understand Every Detail Before Paying"}
+                {isAr ? "افهم كل تفصيلة قبل ما تدفـع" : "Understand Every Detail Before Paying"}
               </h2>
             </div>
           </div>
@@ -503,7 +503,7 @@ export default async function HomePage({
             <div>
               <span className="eyebrow">{isAr ? "الأسئلة المتكررة" : "FAQ"}</span>
               <h2 id="faq-heading" className="section-title">
-                {isAr ? "إجابات صريحة من سياساتنا الفعلية" : "Straight Answers From Our Policies"}
+                {isAr ? "إجابات صريحة من سياساتنا الفعليـة" : "Straight Answers From Our Policies"}
               </h2>
             </div>
           </div>

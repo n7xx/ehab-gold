@@ -2024,3 +2024,45 @@ html[dir="ltr"] .ticker-item { padding: 5px 16px 5px 14px; }
   .ticker-item { padding: 4px 11px; font-size: 0.82rem; }
   .ticker-item:first-child { font-size: 0.9rem; }
 }
+
+/* ---------- Azahar heading metrics: no clipped glyphs, kashida friendly ---------- */
+h1, h2, h3, h4 {
+  line-height: 1.7;
+  padding-block: 0.06em;
+  overflow: visible;
+}
+.hero-title { line-height: 1.6; }
+.section-title { line-height: 1.65; }
+.brand-name-ar, .nav-link, .mega-col h2, .category-card-title,
+.footer-col h2, .service-card-title { line-height: 1.7; }
+
+/* ---------- Service cards: light premium, full contrast ---------- */
+.service-card {
+  display: block; background: var(--pearl);
+  border: 1px solid #e2d3b4; border-top: 3px solid var(--royal-gold);
+  border-radius: 4px; padding: 28px 24px; color: var(--ink);
+  text-decoration: none; box-shadow: none;
+  transition: transform 280ms var(--ease-luxury), box-shadow 280ms, border-color 280ms;
+}
+.service-card:hover {
+  transform: translateY(-5px); border-color: var(--royal-gold);
+  box-shadow: var(--shadow-card);
+}
+.service-card-title {
+  display: block; font-family: var(--font-display);
+  font-size: 1.45rem; font-weight: 700; color: var(--obsidian); margin-bottom: 10px;
+}
+.service-card-desc { color: var(--ink-secondary); font-size: 0.95rem; line-height: 1.85; margin: 0 0 18px; }
+.service-card .btn-link { color: var(--gold-dark); font-weight: 700; }
+
+/* ---------- Branch section: balanced editorial split ---------- */
+.editorial-split { align-items: center; gap: clamp(32px, 5vw, 72px); }
+.editorial-split-img {
+  width: 100%; height: min(560px, 70vh); object-fit: cover; display: block;
+  border-radius: 4px; border: 1px solid var(--hairline-gold);
+  box-shadow: var(--shadow-card);
+}
+@media (max-width: 768px) {
+  .editorial-split-img { height: 380px; }
+}
+.editorial-split-img { object-position: center top; }
