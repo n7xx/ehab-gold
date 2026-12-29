@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: EHAB GOLD API v1
+  version: 1.0.0-demo
+  description: Core API for pricing quotes, atomic holds, bridal builder, private shares, bookings, orders, simulated webhooks, and RBAC admin operations.
+servers:
+  - url: /api/v1
+paths:
+  /rates:
+    get:
+      summary: Get active gold rate snapshot and optional history
+      parameters:
+        - name: history
+          in: query
+          schema: { type: string, enum: ["0", "1"] }
+      responses:
+        "200": { description: Active rate snapshot }
+  /catalog:
+    get:
+      summary: Search and filter catalog with Arabic normalization & NLP query parsing
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: karat
+          in: query
+          schema: { type: integer }
+      responses:
+        "200": { description: Paginated priced items }
+  /products/{slug}:
+    get:
+      summary: Get product details, variants, physical units, and alternatives
+      responses:
+        "200": { description: Product detail payload }
+        "404": { description: Not found }
+  /quotes:
+    post:
+      summary: Issue exact integer minor-unit server quote (5-minute lock)
+      responses:
+        "200": { description: Quote created }
+        "409": { description: RATE_STALE or STOCK_CONFLICT }
+        "422": { description: DELIVERY_UNAVAILABLE or validation error }
+  /holds:
+    post:
+      summary: Create atomic inventory hold (sorted lock order + indivisible set guard)
+      responses:
+        "201": { description: Hold acquired }
+        "409": { description: STOCK_CONFLICT }
+    delete:
+      summary: Release active hold
+      responses:
+        "200": { description: Released }
+  /bridal/suggestions:
+    post:
+      summary: Generate up to 3 bridal suite proposals within budget
+      responses:
+        "200": { description: Proposals array }
+  /bridal/sets:
+    get: { summary: List caller bridal sets, responses: { "200": { description: OK } } }
+    post: { summary: Save bridal set and issue revocable share token, responses: { "201": { description: Created } } }
+  /share/{token}:
+    get: { summary: Retrieve shared view (strict server-side price/budget redaction), responses: { "200": { description: OK }, "410": { description: Revoked or expired } } }
+    post: { summary: Record family favorite vote, responses: { "200": { description: OK } } }
+    delete: { summary: Revoke share link (owner only), responses: { "200": { description: Revoked } } }
+  /branches/{id}/slots:
+    get: { summary: List branch appointment slots in Africa/Cairo timezone, responses: { "200": { description: OK } } }
+  /bookings:
+    get: { summary: List caller bookings, responses: { "200": { description: OK } } }
+    post: { summary: Create booking with atomic slot capacity check, responses: { "201": { description: Created }, "409": { description: SLOT_TAKEN } } }
+  /bookings/{id}:
+    get: { summary: Get booking detail, responses: { "200": { description: OK }, "403": { description: Forbidden } } }
+    patch: { summary: Atomic reschedule or cancel (separate deposit refund state), responses: { "200": { description: OK }, "409": { description: SLOT_TAKEN } } }
+  /orders:
+    post: { summary: Create order from locked quote with atomic unit hold, responses: { "201": { description: Created }, "409": { description: QUOTE_EXPIRED or STOCK_CONFLICT } } }
+  /orders/{id}/payment-attempts:
+    post: { summary: Start idempotent simulated payment attempt, responses: { "200": { description: OK }, "409": { description: PAYMENT_PENDING } } }
+  /webhooks/payments/simulator:
+    post: { summary: Idempotent webhook event ingestion with late-payment conflict protection, responses: { "200": { description: Processed } } }
+  /admin/rates:
+    post: { summary: Maker-checker rate proposal/approval and emergency pause toggle, responses: { "200": { description: OK }, "403": { description: Forbidden } } }
+  /admin/bookings:
+    post: { summary: Check-in or convert booking to POS order applying deposit once, responses: { "200": { description: OK }, "409": { description: ALREADY_CONVERTED } } }

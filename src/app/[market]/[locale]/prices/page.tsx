@@ -1,0 +1,209 @@
+import Link from "next/link";
+import { TrendingUp, AlertCircle, Calculator, Bell } from "lucide-react";
+import { getActiveRateSnapshot, getRateHistory, queryCatalog } from "@/lib/store-service";
+import { formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
+import { PriceAlertForm } from "@/components/PriceAlertForm";
+
+export const dynamic = "force-dynamic";
+
+export default async function PricesPage({
+  params,
+}: {
+  params: Promise<{ market: string; locale: string }>;
+}) {
+  const { market: mCode, locale: lCode } = await params;
+  const market = getMarket(mCode);
+  const locale = getLocale(lCode);
+  const isAr = locale === "ar";
+  const base = `/${market.code}/${locale}`;
+  const mul = market.rateMultiplierFromEgp;
+
+  const rate = getActiveRateSnapshot();
+  const history = getRateHistory(24);
+  const bars = queryCatalog({ market: market.code, category: "bars", limit: 3 }).items;
+
+  // Build crisp SVG sparkline polyline from actual DB history (never fabricate missing points)
+  const vals = history.map((h) => h.sell_21_minor * mul);
+  const minV = Math.min(...vals);
+  const maxV = Math.max(...vals);
+  const range = Math.max(1, maxV - minV);
+  const svgW = 680;
+  const svgH = 180;
+  const pad = 20;
+  const points = history
+    .map((h, i) => {
+      const x = pad + (i / Math.max(1, history.length - 1)) * (svgW - pad * 2);
+      const y = svgH - pad - ((h.sell_21_minor * mul - minV) / range) * (svgH - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+
+  const first = history[0];
+  const changeMinor = first ? (rate.sell_21_minor - first.sell_21_minor) * mul : 0;
+
+  const rows = [
+    { labelAr: "عيار 24 (جرام — 999.9)", labelEn: "24K Fine Gold (g)", sell: rate.sell_24_minor, buy: rate.buy_24_minor, karat: 24 },
+    { labelAr: "عيار 21 (جرام — 875)", labelEn: "21K Gold (g)", sell: rate.sell_21_minor, buy: rate.buy_21_minor, karat: 21 },
+    { labelAr: "عيار 18 (جرام — 750)", labelEn: "18K Gold (g)", sell: rate.sell_18_minor, buy: rate.buy_18_minor, karat: 18 },
+    { labelAr: "عيار 14 (جرام — 585)", labelEn: "14K Gold (g)", sell: rate.sell_14_minor, buy: rate.buy_14_minor, karat: 14 },
+    { labelAr: "جنيه الذهب (8 جم — عيار 21)", labelEn: "Gold Sovereign (8g 21K)", sell: rate.pound_sell_minor, buy: rate.pound_buy_minor, karat: 21 },
+  ];
+
+  return (
+    <div className="container section-tight">
+      <div className="section-header">
+        <div>
+          <span className="eyebrow">{isAr ? "مركز أسعار الذهب" : "Gold Price Center"}</span>
+          <h1 className="section-title">{isAr ? "أسعار الذهب اليوم — للمعدن فقط قبل المصنعية" : "Gold Rates — Metal Only Before Workmanship"}</h1>
+          <p className="text-sm text-secondary mt-2">
+            {isAr
+              ? `المصدر: ${rate.source_name} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} • توقيت ${market.code === "eg" ? "القاهرة" : "الرياض"}`
+              : `Source: ${rate.source_name} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={`badge ${rate.status === "paused" ? "badge-burgundy" : "badge-gold"}`}>
+            {rate.status === "paused" ? (isAr ? "متوقف مؤقتًا" : "Paused") : (isAr ? "حالة الاتصال: تجريبي" : "Status: Demo")}
+          </span>
+          <span className="badge badge-neutral">
+            {isAr ? "الأونصة العالمية:" : "Global Oz:"} <bdi className="tabular">${(rate.ounce_usd_cents / 100).toFixed(0)}</bdi>
+          </span>
+        </div>
+      </div>
+
+      {rate.status === "paused" && (
+        <div className="callout callout-error mb-6">
+          <AlertCircle size={18} />
+          <span>
+            {isAr
+              ? "تم إيقاف التسعير مؤقتًا من الإدارة. المعروض آخر سعر معروف، ويُمنع إصدار عروض شراء جديدة حتى استئناف التحديث."
+              : "Pricing is temporarily paused. Last known rates shown; new checkout quotes are paused."}
+          </span>
+        </div>
+      )}
+
+      {/* Main Buy/Sell Table */}
+      <div className="data-table-wrap mb-6">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>{isAr ? "العيار / الوحدة" : "Karat / Unit"}</th>
+              <th>{isAr ? "السعر لو هتشتري من المحل (معدن فقط)" : "Store Sells to You (Metal only)"}</th>
+              <th>{isAr ? "السعر لو هتبيع للمحل" : "Store Buys From You"}</th>
+              <th>{isAr ? "تصفح" : "Explore"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.labelEn}>
+                <td className="font-semibold">{isAr ? r.labelAr : r.labelEn}</td>
+                <td className="tabular font-bold" style={{ fontSize: "1.12rem" }}>
+                  <bdi>{formatMoney(Math.round(r.sell * mul), locale, market.currency)}</bdi>
+                </td>
+                <td className="tabular text-secondary">
+                  <bdi>{formatMoney(Math.round(r.buy * mul), locale, market.currency)}</bdi>
+                </td>
+                <td>
+                  <Link href={`${base}/shop?karat=${r.karat}`} className="btn btn-outline btn-sm">
+                    {isAr ? `قطع عيار ${r.karat}` : `Shop ${r.karat}K`}
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Historical Chart + Accessible Data Table */}
+      <div className="split-layout mb-6">
+        <div className="panel">
+          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <div>
+              <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مسار عيار 21 (بيانات عرض)" : "21K Rate Trend (Demo Series)"}</h2>
+              <span className="text-xs text-muted">{isAr ? "لا نملأ فجوات البيانات بأسعار مختلقة" : "No fabricated gap interpolation"}</span>
+            </div>
+            <span className="badge badge-emerald tabular">
+              <TrendingUp size={13} />
+              {changeMinor >= 0 ? "+" : ""}{formatMoney(Math.round(changeMinor), locale, market.currency)}
+            </span>
+          </div>
+          <svg viewBox={`0 0 ${svgW} ${svgH}`} style={{ width: "100%", height: "auto", background: "var(--ivory)", borderRadius: 4, border: "1px solid var(--border)" }} role="img" aria-label="21K gold trend chart">
+            <polyline fill="none" stroke="#79531D" strokeWidth="2.5" points={points} />
+            {history.map((h, i) => {
+              const x = pad + (i / Math.max(1, history.length - 1)) * (svgW - pad * 2);
+              const y = svgH - pad - ((h.sell_21_minor * mul - minV) / range) * (svgH - pad * 2);
+              return <circle key={h.id} cx={x} cy={y} r={i === history.length - 1 ? 5 : 2.5} fill={i === history.length - 1 ? "#17634C" : "#E2BF78"} />;
+            })}
+          </svg>
+          <details className="mt-3 text-sm">
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+              {isAr ? "عرض جدول البيانات البديل (إتاحة الوصول)" : "Show accessible data table"}
+            </summary>
+            <div className="data-table-wrap mt-2">
+              <table className="data-table">
+                <thead>
+                  <tr><th>{isAr ? "الوقت" : "Time"}</th><th>{isAr ? "عيار 21 بيع" : "21K Sell"}</th></tr>
+                </thead>
+                <tbody>
+                  {history.slice(-8).reverse().map((h) => (
+                    <tr key={h.id}>
+                      <td className="text-xs">{formatMarketTime(h.recorded_at, locale, market.timezone)}</td>
+                      <td className="tabular font-semibold">{formatMoney(Math.round(h.sell_21_minor * mul), locale, market.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+
+        {/* Why is ring price different from gram rate? */}
+        <div className="flex-col gap-4">
+          <div className="panel-ivory">
+            <h3 style={{ fontSize: "1.15rem", marginBottom: 8 }}>
+              {isAr ? "ليه سعر الخاتم مختلف عن سعر الجرام؟" : "Why is a ring priced above the raw gram rate?"}
+            </h3>
+            <p className="text-sm text-secondary mb-3">
+              {isAr
+                ? "سعر الشاشة يمثل قيمة الذهب الخام فقط. أما القطعة النهائية فتشمل: وزن الذهب الصافي (بعد خصم الفصوص) + المصنعية + قيمة الفصوص + أي رسوم تغليف أو توصيل."
+                : "Board rates reflect raw metal only. Final piece price adds workmanship, stones, and optional delivery or gift wrap."}
+            </p>
+            <div className="flex gap-2 flex-wrap">
+              <Link href={`${base}/pricing-methodology`} className="btn btn-dark btn-sm">{isAr ? "منهجية التسعير بالأرقام" : "Pricing Methodology"}</Link>
+              <Link href={`${base}/calculators/gold`} className="btn btn-outline btn-sm">
+                <Calculator size={14} /> {isAr ? "حاسبة الذهب" : "Gold Calculator"}
+              </Link>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h3 className="flex items-center gap-2" style={{ fontSize: "1.1rem", marginBottom: 10 }}>
+              <Bell size={16} color="#79531D" />
+              {isAr ? "تنبيه سعر غير ملزم" : "Non-Binding Price Alert"}
+            </h3>
+            <PriceAlertForm locale={locale} current21Egp={Math.round(rate.sell_21_minor / 100)} />
+          </div>
+        </div>
+      </div>
+
+      {/* Buy bullion CTA */}
+      {bars.length > 0 && (
+        <div className="panel">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+            <h3 style={{ margin: 0 }}>{isAr ? "اشترِ سبيكة محددة بسعرها الشامل" : "Featured Bullion Bars"}</h3>
+            <Link href={`${base}/bullion/planner`} className="btn btn-outline btn-sm">
+              {isAr ? "مخطط ميزانية الادخار" : "Bullion Planner"}
+            </Link>
+          </div>
+          <div className="flex gap-3 flex-wrap">
+            {bars.map((b) => (
+              <Link href={`${base}/products/${b.slug}`} key={b.id} className="btn btn-outline btn-sm">
+                {isAr ? b.nameAr : b.nameEn} — <bdi className="tabular font-bold">{formatMoney(b.priceMinor, locale, b.currency)}</bdi>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

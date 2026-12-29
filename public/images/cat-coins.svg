@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-label="Egyptian Gold Coin">
+  <defs>
+    <radialGradient id="cbg" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#27221C"/>
+      <stop offset="100%" stop-color="#0E0D0B"/>
+    </radialGradient>
+    <linearGradient id="coinGrad" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#F7E4AA"/>
+      <stop offset="30%" stop-color="#E2BF78"/>
+      <stop offset="55%" stop-color="#BA8B37"/>
+      <stop offset="80%" stop-color="#F2D998"/>
+      <stop offset="100%" stop-color="#9A6D22"/>
+    </linearGradient>
+    <linearGradient id="coinInner" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2BF78"/>
+      <stop offset="50%" stop-color="#B88835"/>
+      <stop offset="100%" stop-color="#F2D893"/>
+    </linearGradient>
+    <filter id="cdrop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="24" stdDeviation="20" flood-color="#000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+  <rect width="800" height="1000" fill="url(#cbg)"/>
+  <!-- Back coin -->
+  <g transform="translate(490 545)" filter="url(#cdrop)" opacity="0.92">
+    <circle r="165" fill="url(#coinGrad)" stroke="#7A5218" stroke-width="5"/>
+    <circle r="142" fill="none" stroke="#7A5218" stroke-width="2" stroke-dasharray="6 4"/>
+    <circle r="118" fill="url(#coinInner)" stroke="#7A5218" stroke-width="1.5"/>
+    <path d="M0 -54 L46 42 L-46 42 Z" fill="none" stroke="#6E4812" stroke-width="3"/>
+    <circle cy="-6" r="14" fill="none" stroke="#6E4812" stroke-width="2.5"/>
+  </g>
+  <!-- Front main coin -->
+  <g transform="translate(335 450)" filter="url(#cdrop)">
+    <circle r="196" fill="url(#coinGrad)" stroke="#7A5218" stroke-width="6"/>
+    <circle r="174" fill="none" stroke="#6E4914" stroke-width="3" stroke-dasharray="5 4"/>
+    <circle r="154" fill="url(#coinInner)" stroke="#7A5218" stroke-width="2"/>
+    <g fill="none" stroke="#6E4914" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="0,-78 16,-48 0,-28 -16,-48" fill="#8C621F" fill-opacity="0.22"/>
+      <path d="M-48 -20 L-26 -54 L0 -32 L26 -54 L48 -20 Z" fill="#8C621F" fill-opacity="0.18"/>
+    </g>
+    <text y="34" text-anchor="middle" font-family="Georgia, serif" font-size="60" font-weight="700" fill="#5E3E10" letter-spacing="4">EG</text>
+    <text y="72" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#6E4914" letter-spacing="4">21K • 8.00G</text>
+    <text y="102" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#7A531B" letter-spacing="2">SOVEREIGN EDITION</text>
+  </g>
+  <text x="400" y="885" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#E2BF78" fill-opacity="0.72" letter-spacing="4">EHAB GOLD • DEMO VISUAL</text>
+</svg>

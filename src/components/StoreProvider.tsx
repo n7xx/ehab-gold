@@ -1,0 +1,173 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+
+export interface WishlistItemLocal {
+  productId: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  imageUrl: string;
+  karat: number;
+  priceMinor: number;
+  listName: string;
+}
+
+export interface ToastMsg {
+  id: string;
+  text: string;
+  tone: "success" | "error" | "warning";
+}
+
+interface StoreContextValue {
+  cartCount: number;
+  refreshCart: () => Promise<void>;
+  wishlist: WishlistItemLocal[];
+  toggleWishlist: (item: Omit<WishlistItemLocal, "listName">, listName?: string) => void;
+  isInWishlist: (productId: string) => boolean;
+  compareIds: string[];
+  toggleCompare: (productId: string, label?: string) => void;
+  clearCompare: () => void;
+  toast: (text: string, tone?: ToastMsg["tone"]) => void;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+const WL_KEY = "eg_wishlist_v1";
+const CMP_KEY = "eg_compare_v1";
+
+export function StoreProvider({ children, locale }: { children: React.ReactNode; locale: "ar" | "en" }) {
+  const [cartCount, setCartCount] = useState(0);
+  const [wishlist, setWishlist] = useState<WishlistItemLocal[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [toasts, setToasts] = useState<ToastMsg[]>([]);
+
+  const toast = useCallback((text: string, tone: ToastMsg["tone"] = "success") => {
+    const id = `${Date.now()}_${Math.random()}`;
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const refreshCart = useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/cart", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setCartCount(data.count ?? 0);
+      }
+    } catch {
+      // ignore offline
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCart();
+    try {
+      const savedWl = localStorage.getItem(WL_KEY);
+      if (savedWl) setWishlist(JSON.parse(savedWl));
+      const savedCmp = localStorage.getItem(CMP_KEY);
+      if (savedCmp) setCompareIds(JSON.parse(savedCmp));
+    } catch {
+      // ignore storage errors
+    }
+  }, [refreshCart]);
+
+  const toggleWishlist = useCallback(
+    (item: Omit<WishlistItemLocal, "listName">, listName = locale === "ar" ? "شبكتي" : "My Shabka") => {
+      setWishlist((prev) => {
+        const exists = prev.some((x) => x.productId === item.productId);
+        const next = exists
+          ? prev.filter((x) => x.productId !== item.productId)
+          : [{ ...item, listName }, ...prev];
+        try {
+          localStorage.setItem(WL_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        toast(
+          exists
+            ? locale === "ar" ? "تمت الإزالة من المفضلة" : "Removed from wishlist"
+            : locale === "ar" ? `تم الحفظ في «${listName}»` : `Saved to "${listName}"`,
+          "success"
+        );
+        return next;
+      });
+    },
+    [locale, toast]
+  );
+
+  const isInWishlist = useCallback(
+    (productId: string) => wishlist.some((x) => x.productId === productId),
+    [wishlist]
+  );
+
+  const toggleCompare = useCallback(
+    (productId: string, label?: string) => {
+      setCompareIds((prev) => {
+        if (prev.includes(productId)) {
+          const next = prev.filter((x) => x !== productId);
+          try { localStorage.setItem(CMP_KEY, JSON.stringify(next)); } catch {}
+          toast(locale === "ar" ? "تمت الإزالة من المقارنة" : "Removed from compare", "warning");
+          return next;
+        }
+        if (prev.length >= 4) {
+          toast(
+            locale === "ar" ? "يمكن مقارنة حتى 4 قطع كحد أقصى" : "You can compare up to 4 items",
+            "warning"
+          );
+          return prev;
+        }
+        const next = [...prev, productId];
+        try { localStorage.setItem(CMP_KEY, JSON.stringify(next)); } catch {}
+        toast(
+          locale === "ar"
+            ? `أضيفت للمقارنة (${next.length}/4)${label ? ` — ${label}` : ""}`
+            : `Added to compare (${next.length}/4)`,
+          "success"
+        );
+        return next;
+      });
+    },
+    [locale, toast]
+  );
+
+  const clearCompare = useCallback(() => {
+    setCompareIds([]);
+    try { localStorage.setItem(CMP_KEY, "[]"); } catch {}
+  }, []);
+
+  return (
+    <StoreContext.Provider
+      value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, toggleCompare, clearCompare, toast }}
+    >
+      {children}
+      <div className="toast-container" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.tone}`}>
+            <span>{t.text}</span>
+          </div>
+        ))}
+      </div>
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) {
+    return {
+      cartCount: 0,
+      refreshCart: async () => {},
+      wishlist: [],
+      toggleWishlist: () => {},
+      isInWishlist: () => false,
+      compareIds: [],
+      toggleCompare: () => {},
+      clearCompare: () => {},
+      toast: () => {},
+    };
+  }
+  return ctx;
+}

@@ -1,0 +1,523 @@
+import Link from "next/link";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  MapPin,
+  Calculator,
+  BookOpen,
+  ShieldCheck,
+  FileText,
+  Sparkles,
+  Plus,
+} from "lucide-react";
+import { getActiveRateSnapshot, getCategoriesWithCounts, getPublicBranches, queryCatalog } from "@/lib/store-service";
+import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket, isBranchOpenNow } from "@/lib/format";
+import { HomeFeaturedTabs } from "@/components/HomeFeaturedTabs";
+import { HomeBudgetForm } from "@/components/HomeBudgetForm";
+
+export const dynamic = "force-dynamic";
+
+export default async function HomePage({
+  params,
+}: {
+  params: Promise<{ market: string; locale: string }>;
+}) {
+  const { market: mCode, locale: lCode } = await params;
+  const market = getMarket(mCode);
+  const locale = getLocale(lCode);
+  const isAr = locale === "ar";
+  const base = `/${market.code}/${locale}`;
+  const Arrow = isAr ? ArrowLeft : ArrowRight;
+
+  const rate = getActiveRateSnapshot();
+  const categories = getCategoriesWithCounts();
+  const jewelryCats = categories.filter((c) => c.group_type === "jewelry").slice(0, 8);
+  const newArrivals = queryCatalog({ market: market.code, availability: "in_stock", limit: 24 }).items;
+  const bullionItems = queryCatalog({ market: market.code, category: "bars", limit: 4 }).items.concat(
+    queryCatalog({ market: market.code, category: "coins", limit: 2 }).items
+  );
+  const branch = getPublicBranches()[0];
+  const branchOpen = branch ? isBranchOpenNow(branch.open_hour, branch.close_hour, branch.timezone) : true;
+  const mul = market.rateMultiplierFromEgp;
+
+  const rateCards = [
+    { karat: 21, labelAr: "عيار 21 (جرام)", labelEn: "21K Gold (gram)", sell: rate.sell_21_minor, buy: rate.buy_21_minor },
+    { karat: 18, labelAr: "عيار 18 (جرام)", labelEn: "18K Gold (gram)", sell: rate.sell_18_minor, buy: rate.buy_18_minor },
+    { karat: 24, labelAr: "عيار 24 (جرام)", labelEn: "24K Fine (gram)", sell: rate.sell_24_minor, buy: rate.buy_24_minor },
+    { karat: 21, labelAr: "جنيه الذهب (8 جم)", labelEn: "Gold Sovereign (8g)", sell: rate.pound_sell_minor, buy: rate.pound_buy_minor },
+  ];
+
+  const faqs = isAr
+    ? [
+        {
+          q: "هل إضافة القطعة للسلة تثبّت السعر أو تحجزها؟",
+          a: "لا. السلة وحدها أداة تجميع استرشادية. عند الانتقال لمراجعة الطلب يصدر الخادم عرض سعر مؤقتًا لمدة 5 دقائق ويحجز الوحدة المادية ذريًا لمنع بيعها لعميل آخر أثناء الدفع.",
+        },
+        {
+          q: "هل أقدر أحجز تجربة في فرع السيوف من غير ما أدفع ثمن القطعة؟",
+          a: "نعم. نميّز بوضوح بين «زيارة عامة» (لا تحجز قطعة ولا سعرًا)، و«تجربة قطعة/شبكة» (لتجهيز القطع المتاحة عند موعدك)، و«حجز بعربون» حسب العقد المعتمد.",
+        },
+        {
+          q: "هل المصنعية والفصوص ضمن السعر الظاهر؟",
+          a: "نعم. كل سعر في بطاقة المنتج وصفحته يشمل المعدن + المصنعية + الفصوص المعتمدة. يمكنك فتح «تفاصيل السعر» لرؤية كل بند منفصلًا، ولا تُضاف مصنعية مرتين على السبائك شاملة التسعير.",
+        },
+        {
+          q: "أعمل إيه لو المبلغ اتخصم والطلب لسه معلق؟",
+          a: "لا تُعد محاولة الدفع مرة ثانية. احتفظ بالرقم المرجعي الظاهر في صفحة الحالة؛ يتحقق الخادم من البنك تلقائيًا، وإذا كانت القطعة قد بيعت بعد انتهاء مهلة الحجز تُحال العملية لمراجعة مالية دون وعد كاذب.",
+        },
+      ]
+    : [
+        {
+          q: "Does adding an item to the cart lock its price or stock?",
+          a: "No. A cart alone is indicative. At checkout review, the server issues a 5-minute quote lock and atomically holds the physical unit to prevent concurrent double-sales.",
+        },
+        {
+          q: "Can I book an in-branch try-on at El-Seyouf without paying full price?",
+          a: "Yes. We clearly distinguish General Visits (staff time only), Piece/Bridal Try-Ons, and Deposit Holds with contractual terms.",
+        },
+        {
+          q: "Are workmanship and stones included in the displayed price?",
+          a: "Yes. Every catalog price includes metal + workmanship + approved stones. All-inclusive supplier bullion bars never double-charge workmanship.",
+        },
+        {
+          q: "What if I was charged but my order still shows pending?",
+          a: "Do not pay again. Keep your reference number; our server verifies settlement with the bank and routes any late-payment conflicts to financial review.",
+        },
+      ];
+
+  return (
+    <>
+      {/* 1. HERO SCENE — Section 05 #1 */}
+      <section className="hero" aria-label={isAr ? "حملة الشبكة" : "Bridal Campaign"}>
+        <picture>
+          <source media="(max-width: 768px)" srcSet="/images/hero-bridal-mobile.jpg" />
+          <img
+            src="/images/hero-bridal.jpg"
+            alt={isAr ? "طقم شبكة ذهب عيار 21 على حرير أسود — قصر مجوهرات إيهاب" : "21K gold bridal necklace and earrings on black silk"}
+            className="hero-bg"
+          />
+        </picture>
+        <div className="hero-scrim" aria-hidden="true" />
+        <div className="container">
+          <div className="hero-content">
+            <span className="hero-eyebrow">
+              {isAr ? "قصر مجوهرات إيهاب وأخواته • فرع السيوف" : "EHAB GOLD PALACE • EL-SEYOUF"}
+            </span>
+            <h1 className="hero-title">
+              {isAr ? "شبكتك، قطعة قطعة" : "Your Shabka, Piece by Piece"}
+            </h1>
+            <p className="hero-desc">
+              {isAr
+                ? "اختاري الدبلة والخاتم وباقي التفاصيل على ذوقك وميزانيتك، مع وضوح كامل في وزن الذهب والمصنعية وصلاحية السعر."
+                : "Select your bands, engagement ring, and bridal details to match your taste and budget with complete price and weight transparency."}
+            </p>
+            <div className="hero-actions">
+              <Link href={`${base}/bridal/builder`} className="btn btn-primary btn-lg">
+                <Sparkles size={18} />
+                {isAr ? "كوّني شبكتك" : "Build Your Shabka"}
+              </Link>
+              <Link href={`${base}/shop`} className="btn btn-outline-light btn-lg">
+                {isAr ? "استكشفي كل الذهب" : "Explore All Gold"}
+                <Arrow size={17} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. CLEAR RATES — Section 05 #2 */}
+      <section className="section-tight" aria-labelledby="rates-heading">
+        <div className="container">
+          <div className="section-header" style={{ marginBottom: 20 }}>
+            <div>
+              <span className="eyebrow">{isAr ? "شفافية التسعير" : "Transparent Rates"}</span>
+              <h2 id="rates-heading" className="section-title">
+                {isAr ? "أسعار واضحة قبل قرار الشراء" : "Clear Gold Rates"}
+              </h2>
+              <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
+                {isAr
+                  ? `أسعار عرض تجريبية • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت ${market.code === "eg" ? "القاهرة" : "الرياض"})`
+                  : `Demo reference rates • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)}`}
+              </p>
+            </div>
+            <div className="flex gap-3 flex-wrap">
+              <Link href={`${base}/prices`} className="btn btn-outline btn-sm">
+                {isAr ? "كل الأسعار والرسوم" : "All Prices & Charts"}
+              </Link>
+              <Link href={`${base}/pricing-methodology`} className="btn btn-link text-sm">
+                {isAr ? "إزاي بنحسبها؟" : "How do we calculate?"}
+              </Link>
+            </div>
+          </div>
+
+          <div className="rate-cards-grid">
+            {rateCards.map((rc) => (
+              <Link href={`${base}/shop?karat=${rc.karat}`} key={rc.labelEn} className="rate-card">
+                <span className="rate-card-label">{isAr ? rc.labelAr : rc.labelEn}</span>
+                <span className="rate-card-price tabular">
+                  <bdi>{formatMoney(Math.round(rc.sell * mul), locale, market.currency)}</bdi>
+                </span>
+                <div className="rate-card-meta">
+                  <span>{isAr ? "لو بتشتري من المحل" : "Store sells"}</span>
+                  <span className="tabular">
+                    {isAr ? "شراء منا:" : "Buys:"}{" "}
+                    <bdi>{formatMoney(Math.round(rc.buy * mul), locale, market.currency)}</bdi>
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. SHOP BY PIECE — Section 05 #3 */}
+      <section className="section section-alt" aria-labelledby="cat-heading">
+        <div className="container">
+          <div className="section-header">
+            <div>
+              <span className="eyebrow">{isAr ? "الأقسام" : "Collections"}</span>
+              <h2 id="cat-heading" className="section-title">
+                {isAr ? "اختاري حسب القطعة" : "Shop by Piece"}
+              </h2>
+            </div>
+            <Link href={`${base}/shop`} className="btn-link text-sm flex items-center gap-1">
+              {isAr ? "تصفح الكتالوج الكامل (120 تصميمًا)" : "Browse full catalog (120 designs)"}
+              <Arrow size={15} />
+            </Link>
+          </div>
+
+          <div className="category-grid">
+            {jewelryCats.map((cat) => (
+              <Link href={`${base}/jewelry/${cat.slug}`} key={cat.slug} className="category-card">
+                <div className="category-card-media">
+                  <img src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en} loading="lazy" />
+                </div>
+                <div className="category-card-title">
+                  <span>{isAr ? cat.name_ar : cat.name_en}</span>
+                  <span className="category-card-count tabular">
+                    {isAr ? `${cat.product_count} تصميم` : `${cat.product_count}`}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. NEW ARRIVALS — Section 05 #4 */}
+      <section className="section" aria-labelledby="new-heading">
+        <div className="container">
+          <div className="section-header">
+            <div>
+              <span className="eyebrow">{isAr ? "وصل حديثًا" : "New Arrivals"}</span>
+              <h2 id="new-heading" className="section-title">
+                {isAr ? "مختارات جاهزة في فرع السيوف" : "Ready at El-Seyouf Showroom"}
+              </h2>
+            </div>
+            <Link href={`${base}/shop?availability=in_stock`} className="btn-link text-sm">
+              {isAr ? "عرض كل المتاح الآن" : "View all in stock"}
+            </Link>
+          </div>
+          <HomeFeaturedTabs allItems={newArrivals} marketCode={market.code} locale={locale} />
+        </div>
+      </section>
+
+      {/* 5. BRIDAL BUILDER FEATURE — Section 05 #5 */}
+      <section className="section section-dark" aria-labelledby="bridal-heading">
+        <div className="container editorial-split">
+          <div>
+            <img
+              src="/images/cat-sets.jpg"
+              alt={isAr ? "طقم شبكة كامل" : "Complete bridal gold set"}
+              className="editorial-split-img tall"
+              style={{ maxHeight: 540 }}
+            />
+          </div>
+          <div>
+            <span className="eyebrow" style={{ color: "var(--champagne)" }}>
+              {isAr ? "التجربة الرئيسية" : "Signature Experience"}
+            </span>
+            <h2 id="bridal-heading" className="section-title" style={{ color: "var(--ivory)", fontSize: "clamp(1.8rem, 3.2vw, 2.6rem)" }}>
+              {isAr ? "كوّني شبكتك على ميزانيتك، وشاركيها مع أسرتك بخصوصية" : "Compose Your Bridal Suite Within Budget"}
+            </h2>
+            <p className="mt-4" style={{ color: "#D5CCC0" }}>
+              {isAr
+                ? "مثّلي ميزانيتك الفعلية (مثلًا 100,000 ج.م)، ثبّتي الدبل التي أعجبتك، وبدّلي باقي القطع مع رؤية فرق الجنيه والجرامات فورًا قبل حجز جلسة التجربة في السيوف."
+                : "Test real budgets (e.g. 100,000 EGP), pin favorite bands, swap pieces with live price & gram delta previews, and share private links hiding prices."}
+            </p>
+            <div className="steps-list">
+              <div className="step-row">
+                <span className="step-num" style={{ borderColor: "var(--champagne)", color: "var(--champagne)" }}>1</span>
+                <div>
+                  <strong style={{ color: "var(--ivory)" }}>{isAr ? "حدّدي الميزانية والأولويات" : "Set budget & essentials"}</strong>
+                  <p className="text-sm" style={{ color: "#B8B0A2", margin: 0 }}>
+                    {isAr ? "دبلتان، خاتم، سلسلة، حلق، إسورة أو طقم كامل." : "Bands, engagement ring, necklace, earrings, bracelet, or full set."}
+                  </p>
+                </div>
+              </div>
+              <div className="step-row">
+                <span className="step-num" style={{ borderColor: "var(--champagne)", color: "var(--champagne)" }}>2</span>
+                <div>
+                  <strong style={{ color: "var(--ivory)" }}>{isAr ? "قارني حتى 3 تشكيلات ذكية" : "Compare 3 optimized proposals"}</strong>
+                  <p className="text-sm" style={{ color: "#B8B0A2", margin: 0 }}>
+                    {isAr ? "متوازنة، أقل مصنعية، أو أعلى وزن ذهب متاح بالفرع." : "Balanced, lowest workmanship, or highest gold weight."}
+                  </p>
+                </div>
+              </div>
+              <div className="step-row">
+                <span className="step-num" style={{ borderColor: "var(--champagne)", color: "var(--champagne)" }}>3</span>
+                <div>
+                  <strong style={{ color: "var(--ivory)" }}>{isAr ? "مشاركة عائلية مع إخفاء السعر" : "Share privately with prices hidden"}</strong>
+                  <p className="text-sm" style={{ color: "#B8B0A2", margin: 0 }}>
+                    {isAr ? "الرابط يخفي الأسعار والميزانية من الخادم تمامًا ويتيح التصويت." : "Prices and budgets are stripped server-side with revocable links."}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-3 flex-wrap">
+              <Link href={`${base}/bridal/builder`} className="btn btn-primary btn-lg">
+                <Sparkles size={18} />
+                {isAr ? "ابدئي تكوين شبكتك" : "Launch Bridal Builder"}
+              </Link>
+              <Link href={`${base}/book?service=bridal_tryon`} className="btn btn-outline-light btn-lg">
+                {isAr ? "احجزي جلسة تجربة" : "Book Bridal Try-On"}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. SHOP BY BUDGET — Section 05 #6 */}
+      <section className="section" aria-labelledby="budget-heading">
+        <div className="container">
+          <div className="panel-ivory" style={{ padding: "clamp(24px, 4vw, 44px)" }}>
+            <span className="eyebrow">{isAr ? "تسوق حسب الميزانية" : "Shop by Budget"}</span>
+            <h2 id="budget-heading" className="section-title mb-2">
+              {isAr ? "كل النتائج تشمل المصنعية والفصوص — بدون تجاوز سقفك" : "All Results Include Workmanship — Strictly Within Cap"}
+            </h2>
+            <p className="text-secondary text-sm mb-6">
+              {isAr
+                ? "أدخلي الحد الأدنى والأعلى بالجنيه المصري لعرض القطع المتوفرة فعليًا ضمن ميزانيتك."
+                : "Enter your budget range to explore pieces priced accurately with workmanship included."}
+            </p>
+            <HomeBudgetForm marketCode={market.code} locale={locale} />
+          </div>
+        </div>
+      </section>
+
+      {/* 7. BULLION & COINS TABLE — Section 05 #8 */}
+      <section className="section section-alt" aria-labelledby="bullion-heading">
+        <div className="container">
+          <div className="section-header">
+            <div>
+              <span className="eyebrow">{isAr ? "الاستثمار والادخار" : "Investment Bullion"}</span>
+              <h2 id="bullion-heading" className="section-title">
+                {isAr ? "السبائك والجنيهات — مقارنة تكلفة الجرام الشاملة" : "Gold Bars & Sovereign Coins"}
+              </h2>
+            </div>
+            <div className="flex gap-3 flex-wrap">
+              <Link href={`${base}/bullion/compare`} className="btn btn-dark btn-sm">
+                <Calculator size={15} />
+                {isAr ? "حاسبة المقارنة" : "Compare Calculator"}
+              </Link>
+              <Link href={`${base}/bullion/planner`} className="btn btn-outline btn-sm">
+                {isAr ? "مخطط الادخار" : "Budget Planner"}
+              </Link>
+            </div>
+          </div>
+
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{isAr ? "المنتج" : "Item"}</th>
+                  <th>{isAr ? "العيار" : "Karat"}</th>
+                  <th>{isAr ? "الوزن" : "Weight"}</th>
+                  <th>{isAr ? "السعر النهائي" : "Final Price"}</th>
+                  <th>{isAr ? "سعر الجرام شامل" : "All-in / Gram"}</th>
+                  <th>{isAr ? "التسعير" : "Structure"}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {bullionItems.map((b) => (
+                  <tr key={b.id}>
+                    <td className="font-semibold">{isAr ? b.nameAr : b.nameEn}</td>
+                    <td><bdi>{b.karat}K</bdi></td>
+                    <td className="tabular"><bdi>{formatGrams(b.billableMicroGrams, locale)}</bdi></td>
+                    <td className="tabular font-bold"><bdi>{formatMoney(b.priceMinor, locale, b.currency)}</bdi></td>
+                    <td className="tabular text-secondary"><bdi>{formatMoney(b.effectivePerGramMinor, locale, b.currency)}</bdi></td>
+                    <td>
+                      <span className={`badge ${b.supplierAllInclusive ? "badge-emerald" : "badge-neutral"}`}>
+                        {b.supplierAllInclusive
+                          ? isAr ? "شامل (بلا تكرار مصنعية)" : "All-in"
+                          : isAr ? "معدن + مصنعية" : "Itemized"}
+                      </span>
+                    </td>
+                    <td>
+                      <Link href={`${base}/products/${b.slug}`} className="btn btn-outline btn-sm">
+                        {isAr ? "تفاصيل" : "View"}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. GIFTS & SERVICES QUICK GRID — Section 05 #9 */}
+      <section className="section" aria-labelledby="gifts-heading">
+        <div className="container">
+          <div className="section-header">
+            <div>
+              <span className="eyebrow">{isAr ? "خدمات تميز المعرض" : "Palace Services"}</span>
+              <h2 id="gifts-heading" className="section-title">
+                {isAr ? "هدايا وخدمات مصممة حولك" : "Gifts & Concierge Services"}
+              </h2>
+            </div>
+          </div>
+          <div className="rate-cards-grid">
+            {[
+              { href: "/gifts/finder", tAr: "مساعد اختيار الهدية", tEn: "Gift Finder", dAr: "اقتراحات تناسب المناسبة والميزانية حتى لو لا تعرف المقاس.", dEn: "Curated ideas without needing exact sizing." },
+              { href: "/engraving", tAr: "النقش بالليزر ومعاينته", tEn: "Engraving Preview", dAr: "جرب النص العربي أو الإنجليزي على المساحة الفعلية للدبلة.", dEn: "Preview Arabic/English text before ordering." },
+              { href: "/exchange", tAr: "استبدال الذهب القديم", tEn: "Gold Exchange", dAr: "حساب نطاق أولي ثم حجز فحص مستقل بفاتورة منفصلة.", dEn: "Indicative estimate plus formal branch appraisal." },
+              { href: "/repairs", tAr: "الصيانة وتعديل المقاس", tEn: "Repairs & Resizing", dAr: "رقم متابعة وتوثيق الوزن قبل وبعد الخدمة.", dEn: "Tracked weight-verified workshop care." },
+            ].map((s) => (
+              <Link href={`${base}${s.href}`} key={s.href} className="rate-card" style={{ padding: 22 }}>
+                <span className="font-bold text-lg" style={{ color: "var(--charcoal)" }}>{isAr ? s.tAr : s.tEn}</span>
+                <p className="text-sm text-secondary" style={{ margin: "6px 0 12px" }}>{isAr ? s.dAr : s.dEn}</p>
+                <span className="btn-link text-sm">{isAr ? "افتح الخدمة ←" : "Open service →"}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 9. VISIT EL-SEYOUF — Section 05 #10 */}
+      <section className="section section-alt" aria-labelledby="branch-heading">
+        <div className="container editorial-split">
+          <div>
+            <span className="eyebrow">{isAr ? "المعرض الرئيسي" : "Flagship Showroom"}</span>
+            <h2 id="branch-heading" className="section-title">
+              {isAr ? "زورينا في فرع السيوف بالإسكندرية" : "Visit Our El-Seyouf Showroom"}
+            </h2>
+            <p className="mt-4 text-secondary">
+              {isAr ? branch?.address_ar : branch?.address_en}
+            </p>
+            <div className="flex items-center gap-3 mb-6 flex-wrap">
+              <span className={`badge ${branchOpen ? "badge-emerald" : "badge-amber"}`}>
+                {branchOpen ? (isAr ? "مفتوح الآن • 11 ص – 10 م" : "Open Now • 11 AM – 10 PM") : (isAr ? "مغلق حاليًا • يفتح 11 ص" : "Closed • Opens 11 AM")}
+              </span>
+              <span className="text-xs text-muted">{isAr ? "توقيت القاهرة (Africa/Cairo)" : "Africa/Cairo Time"}</span>
+            </div>
+            <div className="flex gap-3 flex-wrap">
+              <Link href={`${base}/book`} className="btn btn-dark btn-lg">
+                <Calendar size={17} />
+                {isAr ? "احجز زيارة أو تجربة" : "Book a Visit"}
+              </Link>
+              <Link href={`${base}/branches/seyouf`} className="btn btn-outline btn-lg">
+                <MapPin size={17} />
+                {isAr ? "تفاصيل الفرع والاتجاهات" : "Branch Details"}
+              </Link>
+            </div>
+          </div>
+          <div>
+            <img
+              src="/images/branch-seyouf.svg"
+              alt={isAr ? "تصور واجهة فرع السيوف — قصر مجوهرات إيهاب" : "El-Seyouf showroom concept"}
+              className="editorial-split-img"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* 10. TRUST & KNOWLEDGE — Section 05 #11 */}
+      <section className="section" aria-labelledby="trust-heading">
+        <div className="container">
+          <div className="section-header">
+            <div>
+              <span className="eyebrow">{isAr ? "الثقة والمعرفة" : "Trust & Knowledge"}</span>
+              <h2 id="trust-heading" className="section-title">
+                {isAr ? "افهم كل تفصيلة قبل ما تدفع" : "Understand Every Detail Before Paying"}
+              </h2>
+            </div>
+          </div>
+
+          <div className="split-layout">
+            {/* Sample Transparent Invoice */}
+            <div className="panel">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="flex items-center gap-2" style={{ margin: 0, fontSize: "1.2rem" }}>
+                  <FileText size={18} color="#79531D" />
+                  {isAr ? "نموذج فاتورة توضيحي (مثال عرض)" : "Sample Transparent Invoice"}
+                </h3>
+                <span className="badge badge-gold">{isAr ? "بلا بيانات شخصية" : "No PII"}</span>
+              </div>
+              <div className="flex-col gap-2 text-sm">
+                <div className="flex justify-between"><span>{isAr ? "خاتم عيار 21 (إجمالي 5.20 جم − فصوص 0.20 جم)" : "21K Ring (5.20g gross − 0.20g stone)"}</span><bdi className="tabular font-semibold">5.00 جم</bdi></div>
+                <div className="flex justify-between"><span>{isAr ? "قيمة المعدن (5 جم × 4,000 ج.م)" : "Metal (5g × 4,000 EGP)"}</span><bdi className="tabular">20,000 ج.م</bdi></div>
+                <div className="flex justify-between"><span>{isAr ? "المصنعية (5 جم × 200 ج.م)" : "Workmanship (5g × 200 EGP)"}</span><bdi className="tabular">1,000 ج.م</bdi></div>
+                <div className="flex justify-between"><span>{isAr ? "الفصوص المعتمدة" : "Stones"}</span><bdi className="tabular">600 ج.م</bdi></div>
+                <div className="flex justify-between text-emerald"><span>{isAr ? "خصم كوبون WORK10 (10% مصنعية فقط)" : "Coupon WORK10 (10% workmanship)"}</span><bdi className="tabular">−100 ج.م</bdi></div>
+                <div className="flex justify-between"><span>{isAr ? "توصيل مؤمّن" : "Insured delivery"}</span><bdi className="tabular">150 ج.م</bdi></div>
+                <hr className="divider" />
+                <div className="flex justify-between font-bold text-lg"><span>{isAr ? "الإجمالي" : "Total Payable"}</span><bdi className="tabular">21,650 ج.م</bdi></div>
+                <div className="flex justify-between text-secondary"><span>{isAr ? "عربون مُسوّى ومُطبّق" : "Applied deposit"}</span><bdi className="tabular">−2,000 ج.م</bdi></div>
+                <div className="flex justify-between font-bold text-gold"><span>{isAr ? "المتبقي المستحق" : "Remaining Due"}</span><bdi className="tabular">19,650 ج.م</bdi></div>
+              </div>
+              <Link href={`${base}/products/solitaire-classic-sample`} className="btn btn-outline btn-sm mt-4 w-full">
+                {isAr ? "جرّبي هذا المثال داخل صفحة القطعة" : "Try this exact example on PDP"}
+              </Link>
+            </div>
+
+            {/* Guides */}
+            <div className="flex-col gap-3">
+              {[
+                { href: "/learn/karat-18-vs-21-vs-24", ar: "الفرق بين عيار 24 و21 و18", en: "24K vs 21K vs 18K Explained" },
+                { href: "/size-guide", ar: "دليل معرفة مقاس الخاتم والغويشة (معايرة 100%)", en: "Calibrated Ring & Bangle Size Guide" },
+                { href: "/certificates/verify", ar: "التحقق من شهادة قطعة برمزها الفريد", en: "Verify a Piece Certificate" },
+                { href: "/learn/bars-vs-coins", ar: "السبيكة أم الجنيه الذهب للادخار؟", en: "Gold Bars vs Sovereign Coins" },
+              ].map((g) => (
+                <Link href={`${base}${g.href}`} key={g.href} className="panel flex items-center justify-between gap-4" style={{ padding: "18px 20px" }}>
+                  <span className="flex items-center gap-3 font-semibold">
+                    {g.href.includes("verify") ? <ShieldCheck size={19} color="#17634C" /> : <BookOpen size={19} color="#79531D" />}
+                    {isAr ? g.ar : g.en}
+                  </span>
+                  <Arrow size={17} color="#786D60" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 11. FAQ — Section 05 #12 */}
+      <section className="section section-alt" aria-labelledby="faq-heading">
+        <div className="container" style={{ maxWidth: 920 }}>
+          <div className="section-header" style={{ justifyContent: "center", textAlign: "center" }}>
+            <div>
+              <span className="eyebrow">{isAr ? "الأسئلة المتكررة" : "FAQ"}</span>
+              <h2 id="faq-heading" className="section-title">
+                {isAr ? "إجابات صريحة من سياساتنا الفعلية" : "Straight Answers From Our Policies"}
+              </h2>
+            </div>
+          </div>
+          <div className="faq-list">
+            {faqs.map((f, idx) => (
+              <details key={idx} className="faq-item">
+                <summary>
+                  <span>{f.q}</span>
+                  <Plus size={18} color="#79531D" />
+                </summary>
+                <div className="faq-answer">{f.a}</div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
