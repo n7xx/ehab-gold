@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Heart, Scale, CheckCircle2, Clock, Truck, AlertCircle } from "lucide-react";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { Heart, Scale, CheckCircle2, Clock, Truck, AlertCircle, Eye } from "lucide-react";
+const QuickView = dynamic(() => import("./QuickView").then((m) => m.QuickView), { ssr: false });
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
 import type { CatalogItemView } from "@/lib/store-service";
 import { useStore } from "./StoreProvider";
@@ -19,6 +22,7 @@ export function ProductCard({
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
   const { isInWishlist, toggleWishlist, compareIds, toggleCompare } = useStore();
+  const [qv, setQv] = useState(false);
   const saved = isInWishlist(item.id);
   const compared = compareIds.includes(item.id);
 
@@ -112,11 +116,15 @@ export function ProductCard({
           </bdi>
         </div>
 
+        <button type="button" className="qv-open-btn" onClick={() => setQv(true)}>
+          <Eye size={15} /> {isAr ? "عرض سريع" : "Quick view"}
+        </button>
         <div className={`product-availability ${avail.cls}`}>
           {avail.icon}
           <span>{avail.text}</span>
         </div>
       </div>
+      {qv && <QuickView item={item} marketCode={marketCode} locale={locale} onClose={() => setQv(false)} />}
     </article>
   );
 }

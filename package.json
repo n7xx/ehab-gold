@@ -11,7 +11,7 @@
     "test": "tsx --test tests/acceptance.test.ts",
     "seed": "tsx src/lib/seed.ts",
     "bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
-    "prebuild": "node scripts/generate-brand-assets.mjs"
+    "prebuild": "node scripts/generate-brand-assets.mjs && node scripts/generate-font.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.96.0",

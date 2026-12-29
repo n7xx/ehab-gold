@@ -23,7 +23,7 @@
 | T16 | Homepage | VERIFIED | home |  | هيرو وسعر وأقسام وخدمات وفرع قائمة | سكرينات | صور حقيقية مالك |
 | T17 | Category and collection pages | VERIFIED | shop/category | CatalogClient | فلاتر وdrawer موبايل وURL | sweep 200 |  |
 | T18 | Search | VERIFIED | search | arabic.ts, search page | دبله ٢١ وسقف ووزن وفلاتر | tests 15/15 + sweep 200 |  |
-| T19 | Cards quick view wishlist comparison | DOING | cards | ProductCard | مفضلة ومقارنة وتوفر | sweep | quick view غير موجود |
+| T19 | Cards quick view wishlist comparison | VERIFIED | cards | ProductCard, QuickView | مودال ديسكتوب وبوتم شيت موبايل، مقاسات وسعر ومفضلة وسلة وشراء الآن وEscape | Playwright ديسكتوب وموبايل |  |
 | T20 | Remaining content pages | VERIFIED | content pages | ROUTES.md | جرد وروابط مكسورة اتصلحت | sweep | بيانات فروع وسياسات معتمدة مالك |
 | T21 | Product decision panel | VERIFIED | product | ProductDetailClient | sticky bar موبايل ظاهر ومتحقق | Playwright |  |
 | T22 | Real jewelry sizing | VERIFIED | sizing | size-guide, PDP | مقاسات متغيرات ودليل | tests | جدول مقاسات معتمد مالك |
@@ -77,3 +77,10 @@
 - Backend: env validation، migrations/001_init.sql محضرة، إزالة إيميل demo مملوء من الأدمن، bootstrap ehabgold_admin موثق.
 - Lighthouse محلي 3 جولات /eg/ar: موبايل Performance وسيط 78 (78/74/87) وAccessibility 100 وBest Practices 100 وSEO 69 بسبب noindex التجريبي، LCP نحو 3.8s في أبطأ جولة. ديسكتوب Performance وسيط 99 (99/99/100) وAccessibility 100. ليس 100 موبايل.
 - الأعداد: VERIFIED 42، DOING 2 (T19 quick view وT26 معاملة Paymob Sandbox حقيقية)، BLOCKED 1 (T34). المجموع 45.
+
+## سبرنت أخير — أداء وQuick View — 2026-12-29 مساء
+- أداء: خط أزهار بقى ملف WOFF2 منفصل يتولد وقت البناء بدل Base64 داخل CSS، وsubset بكل layout features اتحقق بصريا إن وصل الحروف سليم، وAmiri بقى preload false ووزن واحد، وIBM Plex وزنين. الوزن الكلي موبايل 830 إلى 553KiB.
+- Lighthouse محلي 3 جولات بعد: موبايل Performance 81/86/84 وسيط 84 (قبل وسيط 78)، Accessibility 100، Best Practices 100، SEO 69 بسبب noindex التجريبي المقصود. ديسكتوب 100/99/99 وسيط 99. ليس 95-100 موبايل بعد، والباقي LCP وTBT وJS hydration.
+- T19 Quick View منفذ ومتحقق Playwright ديسكتوب وموبايل وEscape، إضافة سلة حقيقية وشراء الآن ومفضلة ومقاسات.
+- NEON_SETUP.md بتعليمات ربط Neon من Vercel Marketplace، والاتصال الفعلي واقف على إنشاء القاعدة من المالك.
+- الأعداد: VERIFIED 43، DOING 1 (T26 معاملة Paymob Sandbox حقيقية)، BLOCKED 1 (T34 PostgreSQL). المجموع 45.

@@ -7,14 +7,15 @@ import "./globals.css";
 // owner chose. Body stays IBM Plex Sans Arabic.
 const amiri = Amiri({
   subsets: ["arabic"],
-  weight: ["400", "700"],
+  weight: ["700"],
+  preload: false,
   variable: "--font-display-ar-next",
   display: "swap",
 });
 
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
-  weight: ["400", "600", "700"],
+  weight: ["400", "700"],
   variable: "--font-body-ar-next",
   display: "swap",
 });
