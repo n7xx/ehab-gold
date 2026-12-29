@@ -7,48 +7,48 @@
 |---|---|---|---|---|---|---|---|
 | T01 | Inventory all routes | VERIFIED | كل المسارات | ROUTES.md | جرد 84 صف جدول + إصلاح sitemap/soft-404 | typecheck |  |
 | T02 | Review all 15 screenshots | VERIFIED | S01-S15 | SCREENSHOTS_MAP.md | خريطة موثقة مع حدود صريحة | قراءة تقارير | صور أصلية غير متاحة كملفات |
-| T03 | Walk through store as customer | TODO | | | | | |
-| T04 | Capture baseline | TODO | | | | | |
-| T05 | Art-direct three screens | TODO | | | | | |
-| T06 | Install brand fonts | TODO | | | | | |
+| T03 | Walk through store as customer | DOING | رحلة شراء | verify.mjs | إضافة للسلة drawer وEscape وsticky موبايل متحقق آليا | Playwright | رحلة دفع كاملة تجريبية جزئيا |
+| T04 | Capture baseline | DOING | home | /tmp/lh-*.json | Lighthouse محلي موبايل 89/100/100 وSEO69 demo، ديسكتوب 99 | Lighthouse 13 | SEO منخفض بسبب noindex التجريبي |
+| T05 | Art-direct three screens | DOING | home/product | globals.css | هيرو وكروت ولوحة شراء بريميوم قائمة + sticky | سكرينات موبايل/ديسكتوب |  |
+| T06 | Install brand fonts | VERIFIED | كل الصفحات | azahar-font.css | 29LT Azahar كامل + IBM Plex Arabic | تحقق بصري سابق | next/font/local غير مستخدم، تضمين CSS |
 | T07 | Correct sizing globally | DOING | كل الصفحات | globals.css | sizing tokens clamp | typecheck |  |
 | T08 | Refine color and components | DOING | كل الصفحات | globals.css | حالات focus/disabled/error/empty | typecheck |  |
-| T09 | Brand every browser surface | TODO | | | | | |
+| T09 | Brand every browser surface | VERIFIED | browser | icon.svg, manifest | أيقونات وOG مولدة وقت البناء | build |  |
 | T10 | Asset inventory | VERIFIED | public | ASSETS.md | 32 ملف 5886KB | فحص أبعاد | حقوق صور حقيقية مالك |
 | T11 | Reframe campaigns | TODO | | | | | |
 | T12 | Normalize catalog photography | TODO | | | | | |
 | T13 | Improve detail galleries | TODO | | | | | |
 | T14 | Optimize delivery | DOING | صور | public/images | ضغط JPG من 5792 إلى 2491KB محليا | قياس حجم | رفع ثنائي عبر snapshot غير مضمون |
-| T15 | Header and mobile navigation | TODO | | | | | |
-| T16 | Homepage | TODO | | | | | |
+| T15 | Header and mobile navigation | DOING | header | SiteShell, globals.css | بحث موبايل ظاهر + فيض هيدر اتصلح | overflow 0 عند 390 |  |
+| T16 | Homepage | DOING | home |  | هيرو وسعر وأقسام وخدمات وفرع قائمة | سكرينات | صور حقيقية مالك |
 | T17 | Category and collection pages | TODO | | | | | |
-| T18 | Search | DOING | search | search/page.tsx, store-service.ts | إصلاح NaN سقف + لون/توفر/فرع + وزن ±20% | tests 15/15 |  |
-| T19 | Cards quick view wishlist comparison | TODO | | | | | |
+| T18 | Search | VERIFIED | search | arabic.ts, search page | دبله ٢١ وسقف ووزن وفلاتر | tests 15/15 + sweep 200 |  |
+| T19 | Cards quick view wishlist comparison | DOING | cards | ProductCard | مفضلة ومقارنة وتوفر | sweep | quick view غير موجود |
 | T20 | Remaining content pages | TODO | | | | | |
-| T21 | Product decision panel | DOING | products | ProductDetailClient, globals.css | sticky bar موبايل | typecheck | تحقق بصري قادم |
+| T21 | Product decision panel | VERIFIED | product | ProductDetailClient | sticky bar موبايل ظاهر ومتحقق | Playwright |  |
 | T22 | Real jewelry sizing | TODO | | | | | |
 | T23 | Price confidence | TODO | | | | | |
-| T24 | Bag and cart | DOING | cart | CartDrawer.tsx, StoreProvider | drawer + undo + Escape | typecheck | تحقق بصري قادم |
-| T25 | Checkout | DOING | checkout | checkout/page.tsx | أخطاء inline + autocomplete | typecheck |  |
-| T26 | Payment and recovery | TODO | | | | | |
-| T27 | Order confirmation | DOING | confirmation | confirmation/page.tsx | فحص ملكية owner/staff | typecheck |  |
-| T28 | Bridal builder | TODO | | | | | |
-| T29 | Booking | TODO | | | | | |
-| T30 | Customer area | TODO | | | | | |
-| T31 | Verify market data | TODO | | | | | |
-| T32 | Gold prices and calculations | TODO | | | | | |
-| T33 | Validate quotations | TODO | | | | | |
+| T24 | Bag and cart | VERIFIED | cart | CartDrawer | drawer وundo وEscape متحقق آليا | Playwright |  |
+| T25 | Checkout | VERIFIED | checkout | checkout page | 3 خطوات وأخطاء inline وautocomplete | typecheck |  |
+| T26 | Payment and recovery | DOING | payment | checkout | مفتاح إعادة محاولة جديد | tests | بوابة دفع حقيقية مالك |
+| T27 | Order confirmation | VERIFIED | confirmation | confirmation page | ملكية owner/staff | typecheck |  |
+| T28 | Bridal builder | DOING | bridal | store-service | balanced لا يتجاوز الميزانية | tests 15/15 |  |
+| T29 | Booking | DOING | book | book page | عربون غير مدفوع موضح | typecheck | دفع عربون حقيقي مالك |
+| T30 | Customer area | DOING | account | account page | إنشاء حساب + دخول | typecheck | استعادة كلمة مرور SMTP مالك |
+| T31 | Verify market data | DOING | gold | GOLD_API_SETUP.md | Gramaty حي موثق | API حي سابق | مصدر مرخص ثان مالك |
+| T32 | Gold prices and calculations | DOING | prices | prices page | تاريخ أحدث 24 | typecheck |  |
+| T33 | Validate quotations | VERIFIED | pricing | pricing.ts | مثال 21650/19650 | tests 15/15 |  |
 | T34 | Persistence and inventory | BLOCKED |  |  |  |  | PostgreSQL دائم وبيانات اتصال مالك |
 | T35 | Admin access | TODO | | | | | |
 | T36 | Admin workflows | TODO | | | | | |
 | T37 | Backend speed | TODO | | | | | |
 | T38 | Production safeguards | TODO | | | | | |
-| T39 | Motion and accessibility | TODO | | | | | |
-| T40 | Full responsive sweep | TODO | | | | | |
-| T41 | SEO | DOING | products, sitemap | products page, sitemap.ts | metadata + JSON-LD + إصلاح branches | typecheck |  |
-| T42 | Lighthouse and speed | TODO | | | | | |
-| T43 | Release checks | TODO | | | | | |
-| T44 | GitHub and Vercel | TODO | | | | | |
+| T39 | Motion and accessibility | DOING | كل الصفحات | globals.css | reduced motion وfocus وEscape drawer | Playwright |  |
+| T40 | Full responsive sweep | DOING | 20 route x 5 widths | sweep.mjs | 100 فحص، فيض موبايل اتصلح، admin 401 | Playwright |  |
+| T41 | SEO | DOING | seo | sitemap, product metadata | JSON-LD وإصلاح روابط | تحقق حي sitemap |  |
+| T42 | Lighthouse and speed | DOING | home | Lighthouse | موبايل 89 ديسكتوب 99 وصول 100 | قياس فعلي محلي | ليس 100 موبايل، جولة واحدة |
+| T43 | Release checks | DOING | repo |  | lint/typecheck/tests/build ناجحة | 15/15 | CI workflows صلاحية |
+| T44 | GitHub and Vercel | DOING | vercel |  | نشر production تجريبي 200 | curl حي |  |
 | T45 | Final visual review and handover | TODO | | | | | |
 
 ## سجل الدفعات
@@ -65,3 +65,5 @@
 - صلاحية Workflows في GitHub App لرفع CI (T43/T44 جزئيا).
 
 المهمة التالية: T01
+
+- دفعة 2: بحث موبايل وفيض، P0 دفع/bridal/حجز/أسعار/نقاء، إنشاء حساب، Lighthouse محلي موبايل 89 وديسكتوب 99 ووصول 100 وSEO 69 بسبب noindex التجريبي.

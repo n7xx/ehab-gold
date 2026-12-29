@@ -129,7 +129,7 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
             <CheckCircle2 size={34} color="#17634C" />
             <div>
               <h1 style={{ fontSize: "1.5rem", margin: 0 }}>
-                {isAr ? "تم تأكيد موعدك في فرع السيوف" : "Your El-Seyouf Visit is Confirmed"}
+                {created.depositStatus === "unpaid" ? (isAr ? "طلب حجز بانتظار العربون" : "Booking Request Awaiting Deposit") : (isAr ? "تم تأكيد موعدك في فرع السيوف" : "Your El-Seyouf Visit is Confirmed")}
               </h1>
               <div className="text-sm text-muted">
                 {isAr ? "رقم الحجز:" : "Ref:"} <bdi className="tabular font-bold">{created.bookingNumber}</bdi>
@@ -140,11 +140,14 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           <div className="panel-ivory text-sm flex-col gap-2 mb-4">
             <div className="flex justify-between"><span>{isAr ? "نوع الخدمة" : "Service"}</span><strong>{isAr ? selectedSvc.ar : selectedSvc.en}</strong></div>
             <div className="flex justify-between"><span>{isAr ? "التاريخ والوقت (القاهرة)" : "Date & Time (Cairo)"}</span><bdi className="tabular font-bold">{created.slotDate} • {created.slotTime}</bdi></div>
-            <div className="flex justify-between"><span>{isAr ? "حالة العربون" : "Deposit Status"}</span><span className="badge badge-emerald">{created.depositStatus}</span></div>
+            <div className="flex justify-between"><span>{isAr ? "حالة العربون" : "Deposit Status"}</span><span className={`badge ${created.depositStatus === "unpaid" ? "badge-amber" : "badge-emerald"}`}>{created.depositStatus === "unpaid" ? (isAr ? "غير مدفوع بعد" : "Unpaid") : created.depositStatus === "not_required" ? (isAr ? "لا عربون مطلوب" : "Not required") : created.depositStatus}</span></div>
           </div>
 
           <div className="callout callout-warning text-xs mb-4">
             {selectedSvc.noteAr}
+            {created.depositStatus === "unpaid" && (
+              <span>{isAr ? " القطعة غير محجوزة نهائيًا قبل دفع العربون وتأكيده من الفرع." : " The piece is not finally held before the deposit is paid and confirmed by the branch."}</span>
+            )}
           </div>
 
           <div className="flex gap-3 flex-wrap">

@@ -205,10 +205,10 @@ export function SiteShell({
           <div className="header-actions">
             <button
               type="button"
-              className="icon-action"
+              className="icon-action mobile-search-btn"
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label={isAr ? "بحث" : "Search"}
-              style={{ display: "none" }}
+              aria-expanded={mobileSearchOpen}
               data-mobile-search="true"
             >
               <Search size={20} />

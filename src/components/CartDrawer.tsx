@@ -52,10 +52,15 @@ export function CartDrawer({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      load();
-      closeRef.current?.focus();
-    }
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) load();
+    });
+    closeRef.current?.focus();
+    return () => {
+      cancelled = true;
+    };
   }, [open, load]);
 
   useEffect(() => {

@@ -16,6 +16,8 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
   // Auth form
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [fullName, setFullName] = useState("");
   const [authErr, setAuthErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,10 +63,10 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthErr(null);
-    const res = await fetch("/api/v1/auth/login", {
+    const res = await fetch(authMode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(authMode === "register" ? { email, password, fullName } : { email, password }),
     });
     const j = await res.json();
     if (!res.ok) setAuthErr(j.messageAr || "بيانات الدخول غير صحيحة.");
@@ -97,15 +99,22 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
 
       {!user && (
         <div className="panel mb-6" style={{ maxWidth: 460 }}>
-          <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem" }}><User size={18} /> {isAr ? "تسجيل الدخول (اختياري لعرض طلبات الضيف)" : "Sign In"}</h2>
+          <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem" }}><User size={18} /> {authMode === "register" ? (isAr ? "إنشاء حساب جديد" : "Create account") : (isAr ? "تسجيل الدخول (اختياري لعرض طلبات الضيف)" : "Sign In")}</h2>
           {authErr && <div className="callout callout-error text-sm mb-3">{authErr}</div>}
+          <div className="flex gap-2 mb-3" role="tablist" aria-label={isAr ? "الدخول أو إنشاء حساب" : "Sign in or register"}>
+            <button type="button" role="tab" aria-selected={authMode === "login"} className={`btn btn-sm ${authMode === "login" ? "btn-dark" : "btn-outline"}`} onClick={() => setAuthMode("login")}>{isAr ? "دخول" : "Sign in"}</button>
+            <button type="button" role="tab" aria-selected={authMode === "register"} className={`btn btn-sm ${authMode === "register" ? "btn-dark" : "btn-outline"}`} onClick={() => setAuthMode("register")}>{isAr ? "حساب جديد" : "New account"}</button>
+          </div>
           <form onSubmit={login} className="flex-col gap-3">
-            <input className="input" dir="ltr" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@ehabgold.demo" />
-            <input className="input" dir="ltr" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
-            <button type="submit" className="btn btn-dark">{isAr ? "دخول" : "Sign In"}</button>
+            {authMode === "register" && (
+              <input className="input" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={isAr ? "الاسم الكامل" : "Full name"} aria-label={isAr ? "الاسم الكامل" : "Full name"} />
+            )}
+            <input className="input" dir="ltr" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@ehabgold.demo" />
+            <input className="input" dir="ltr" type="password" autoComplete={authMode === "register" ? "new-password" : "current-password"} required minLength={authMode === "register" ? 10 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+            <button type="submit" className="btn btn-dark">{authMode === "register" ? (isAr ? "إنشاء الحساب" : "Create account") : (isAr ? "دخول" : "Sign In")}</button>
           </form>
           <p className="text-xs text-muted mt-3">
-            {isAr ? "حسابات العرض المحلية محفوظة في data/demo-credentials.txt بدون نشر كلمات مرور ثابتة داخل الواجهة." : "Local demo credentials are generated in data/demo-credentials.txt."}
+            {isAr ? "طلبات وحجوزات الضيف على نفس المتصفح تظهر هنا حتى من غير حساب." : "Guest orders and bookings on this browser appear here even without an account."}
           </p>
         </div>
       )}

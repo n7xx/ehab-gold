@@ -168,7 +168,7 @@ export function getRateSellForKarat(rate: RateSnapshot, karat: number): number {
 export function getRateHistory(limit = 30): RateSnapshot[] {
   const db = getDb();
   return toPlainList<RateSnapshot>(
-    db.prepare("SELECT * FROM rate_snapshots ORDER BY sequence_num ASC LIMIT ?").all(limit)
+    db.prepare("SELECT * FROM (SELECT * FROM rate_snapshots ORDER BY sequence_num DESC LIMIT ?) ORDER BY sequence_num ASC").all(limit)
   );
 }
 
@@ -1208,14 +1208,14 @@ export function generateBridalSuggestions(params: {
     for (const cat of params.priorities) {
       const candidate = pickExact(cat, defaultMap[cat] ?? "", st.mode);
       if (!candidate || usedIds.has(candidate.id)) continue;
-      if (st.mode === "balanced" || runningTotal + candidate.priceMinor <= params.budgetMinor || params.pinnedProductIds?.[cat]) {
+      if (runningTotal + candidate.priceMinor <= params.budgetMinor || params.pinnedProductIds?.[cat]) {
         picked.push(candidate);
         usedIds.add(candidate.id);
         runningTotal += candidate.priceMinor;
       } else {
         // Pick cheapest in category that fits remaining
         const cheaper = byCat(cat)
-          .filter((c) => !usedIds.has(c.id))
+          .filter((c) => !usedIds.has(c.id) && runningTotal + c.priceMinor <= params.budgetMinor)
           .sort((a, b) => a.priceMinor - b.priceMinor)[0];
         if (cheaper) {
           picked.push(cheaper);

@@ -2158,3 +2158,19 @@ html[dir="ltr"] .cart-drawer { animation-name: drawerInLtr; }
   .pdp-sticky-bar .btn { min-height: 50px; padding-inline: 22px; }
   body:has(.pdp-sticky-bar) { padding-bottom: 84px; }
 }
+
+/* ---------- Mobile header & table overflow fixes (T15/T40) ---------- */
+.mobile-search-btn { display: none; }
+.data-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.price-ticker-bar { overflow: hidden; }
+@media (max-width: 960px) {
+  .mobile-search-btn { display: inline-flex; }
+  .header-main { gap: 8px; }
+  .header-actions { gap: 2px; flex-shrink: 0; }
+  .icon-action { min-width: 40px; min-height: 44px; padding-inline: 6px; }
+}
+@media (max-width: 420px) {
+  .brand-name-ar { font-size: 1.15rem !important; }
+  .brand-name-en { display: none; }
+  .lang-switch-btn { padding-inline: 8px; }
+}

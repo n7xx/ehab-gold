@@ -203,7 +203,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
     setBusy(true);
     setErrorMsg(null);
     try {
-      const idemKey = `idem_${createdOrder.orderId}_${simOutcome === "duplicate_webhook" ? "dup" : "pay"}`;
+      const idemKey = simOutcome === "duplicate_webhook" ? `idem_${createdOrder.orderId}_dup` : `idem_${createdOrder.orderId}_${Date.now()}`;
       const res = await fetch(`/api/v1/orders/${createdOrder.orderId}/payment-attempts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

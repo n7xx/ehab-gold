@@ -318,7 +318,7 @@ export function ProductDetailClient({
                 </tr>
                 <tr>
                   <td className="text-secondary">{isAr ? "العيار والدمغة" : "Karat & Purity"}</td>
-                  <td className="font-semibold"><bdi>{activeVar.karat}K ({activeVar.karat === 24 ? "999.9" : activeVar.karat === 21 ? "875" : activeVar.karat === 18 ? "750" : "585"})</bdi></td>
+                  <td className="font-semibold"><bdi>{activeVar.karat}K ({activeVar.karat === 24 ? "999.9" : activeVar.karat === 21 ? "875" : activeVar.karat === 22 ? "916" : activeVar.karat === 18 ? "750" : "585"})</bdi></td>
                 </tr>
                 <tr>
                   <td className="text-secondary">{isAr ? "الوزن الإجمالي" : "Gross Weight"}</td>
