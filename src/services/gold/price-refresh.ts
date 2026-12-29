@@ -27,10 +27,10 @@ function karat(s: GoldPriceSnapshot, k: number) {
  */
 export async function refreshGoldPrices(force = false): Promise<RefreshResult> {
   const now = Date.now();
+  if (inFlight) return inFlight;
   if (!force && now - lastAttemptAt < 55_000) {
     return { ok: true, updated: false, source: "gramaty" };
   }
-  if (inFlight) return inFlight;
   lastAttemptAt = now;
   inFlight = (async (): Promise<RefreshResult> => {
     try {
