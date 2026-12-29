@@ -1,0 +1,201 @@
+/**
+ * Neon PostgreSQL persistence sync.
+ *
+ * The application service layer is synchronous (node:sqlite). In deployed
+ * environments with DATABASE_URL set, Neon is the source of truth:
+ *  - on server start (instrumentation register) the full dataset is loaded
+ *    from Neon into the local working copy before requests are served;
+ *  - every write is flushed back to Neon (debounced full-table replace in
+ *    one transaction under an advisory lock), so records survive redeploys
+ *    and cold starts;
+ *  - if DATABASE_URL is set and Neon cannot be reached at startup, startup
+ *    fails loudly instead of silently falling back to ephemeral SQLite.
+ * Without DATABASE_URL (isolated local development) SQLite runs standalone.
+ */
+import { Pool } from "pg";
+import { getDb } from "./db";
+import { ensurePostgresMigrated, postgresConfigured } from "./postgres";
+
+let pool: Pool | null = null;
+let lastChanges = -1;
+let flushing: Promise<void> | null = null;
+let loaded = false;
+
+function getPool(): Pool {
+  if (!pool) {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 3,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+      ssl: { rejectUnauthorized: false },
+    });
+  }
+  return pool;
+}
+
+type ColMeta = { table: string; column: string; type: string };
+
+async function pgColumns(client: import("pg").PoolClient): Promise<Map<string, ColMeta[]>> {
+  const res = await client.query(
+    `SELECT table_name, column_name, data_type FROM information_schema.columns
+     WHERE table_schema='public' ORDER BY table_name, ordinal_position`,
+  );
+  const map = new Map<string, ColMeta[]>();
+  for (const r of res.rows) {
+    const list = map.get(r.table_name) ?? [];
+    list.push({ table: r.table_name, column: r.column_name, type: r.data_type });
+    map.set(r.table_name, list);
+  }
+  return map;
+}
+
+function sqliteTables(): string[] {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    .all() as { name: string }[];
+  return rows.map((r) => r.name);
+}
+
+function toPg(value: unknown, type: string): unknown {
+  if (value === null || value === undefined) return null;
+  if (type === "boolean") return value === 1 || value === true || value === "1";
+  if (type === "jsonb" || type === "json") {
+    if (typeof value === "string") {
+      try { return JSON.parse(value); } catch { return value; }
+    }
+    return value;
+  }
+  return value;
+}
+
+function fromPg(value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") return JSON.stringify(value);
+  return value;
+}
+
+/** Load the full dataset from Neon into the local working copy. */
+export async function loadFromPostgres(): Promise<{ tables: number; rows: number; seeded: boolean }> {
+  if (!postgresConfigured()) return { tables: 0, rows: 0, seeded: false };
+  await ensurePostgresMigrated();
+  const db = getDb(); // ensures schema + demo seed when empty
+  const client = await getPool().connect();
+  try {
+    const cols = await pgColumns(client);
+    const tables = sqliteTables().filter((t) => cols.has(t));
+    const countRes = await client.query("SELECT count(*)::int AS n FROM products").catch(() => ({ rows: [{ n: 0 }] }));
+    if ((countRes.rows[0]?.n ?? 0) === 0) {
+      // First boot against an empty Neon: push the seeded dataset up.
+      await flushToPostgres(true);
+      loaded = true;
+      return { tables: tables.length, rows: 0, seeded: true };
+    }
+    let total = 0;
+    db.exec("PRAGMA foreign_keys = OFF;");
+    try {
+      db.exec("BEGIN;");
+      for (const table of tables) {
+        const meta = cols.get(table)!;
+        const sqliteCols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+        const shared = meta.map((m) => m.column).filter((c) => sqliteCols.includes(c));
+        if (!shared.length) continue;
+        const res = await client.query(`SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}"`);
+        db.prepare(`DELETE FROM ${table}`).run();
+        if (!res.rows.length) continue;
+        const stmt = db.prepare(
+          `INSERT OR REPLACE INTO ${table} (${shared.join(",")}) VALUES (${shared.map(() => "?").join(",")})`,
+        );
+        for (const row of res.rows) {
+          stmt.run(...shared.map((c) => fromPg(row[c]) as never));
+          total++;
+        }
+      }
+      db.exec("COMMIT;");
+    } catch (err) {
+      try { db.exec("ROLLBACK;"); } catch { /* ignore */ }
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+    loaded = true;
+    lastChanges = currentChanges();
+    return { tables: tables.length, rows: total, seeded: false };
+  } finally {
+    client.release();
+  }
+}
+
+function currentChanges(): number {
+  try {
+    const row = getDb().prepare("SELECT total_changes() AS n").get() as { n: number };
+    return row.n;
+  } catch {
+    return -1;
+  }
+}
+
+/** Flush the full working dataset to Neon in one transaction. */
+export async function flushToPostgres(force = false): Promise<boolean> {
+  if (!postgresConfigured()) return false;
+  if (flushing) return flushing.then(() => true);
+  const changes = currentChanges();
+  if (!force && changes === lastChanges) return false;
+  flushing = (async () => {
+    await ensurePostgresMigrated();
+    const db = getDb();
+    const client = await getPool().connect();
+    try {
+      const cols = await pgColumns(client);
+      const tables = sqliteTables().filter((t) => cols.has(t));
+      await client.query("SELECT pg_advisory_lock(7282027)");
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL session_replication_role = replica");
+        for (const table of tables) {
+          const meta = cols.get(table)!;
+          const sqliteCols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+          const shared = meta.filter((m) => sqliteCols.includes(m.column));
+          if (!shared.length) continue;
+          const rows = db.prepare(`SELECT ${shared.map((m) => m.column).join(",")} FROM ${table}`).all() as Record<string, unknown>[];
+          await client.query(`DELETE FROM "${table}"`);
+          for (const row of rows) {
+            const names = shared.map((m) => `"${m.column}"`).join(",");
+            const params = shared.map((_, i) => `$${i + 1}`).join(",");
+            await client.query(
+              `INSERT INTO "${table}" (${names}) VALUES (${params}) ON CONFLICT DO NOTHING`,
+              shared.map((m) => toPg(row[m.column], m.type)),
+            );
+          }
+        }
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw err;
+      } finally {
+        await client.query("SELECT pg_advisory_unlock(7282027)").catch(() => undefined);
+      }
+      lastChanges = currentChanges();
+    } finally {
+      client.release();
+    }
+  })().finally(() => { flushing = null; });
+  await flushing;
+  return true;
+}
+
+export function postgresSyncLoaded(): boolean {
+  return loaded;
+}
+
+/** Start the debounced write-through flusher (deployed environments). */
+export function startPostgresSync(): void {
+  if (!postgresConfigured()) return;
+  const timer = setInterval(() => {
+    flushToPostgres().catch((err) => console.error("postgres flush failed", err));
+  }, 1500);
+  timer.unref?.();
+}

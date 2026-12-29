@@ -38,7 +38,7 @@
 | T31 | Verify market data | VERIFIED | gold | GOLD_API_SETUP.md | Gramaty حي موثق | API حي سابق | مصدر مرخص ثان مالك |
 | T32 | Gold prices and calculations | VERIFIED | prices | prices page | تاريخ أحدث 24 | typecheck |  |
 | T33 | Validate quotations | VERIFIED | pricing | pricing.ts | مثال 21650/19650 | tests 15/15 |  |
-| T34 | Persistence and inventory | VERIFIED | /api/health/db | src/lib/postgres.ts | Neon متصلة، 40 جدول، probe كتابة وقراءة وحذف | curl حي 200 | تشغيل المتجر ما زال SQLite تجريبي، نقل طبقة البيانات لاحق |
+| T34 | Persistence and inventory | DOING | /api/health/db | src/lib/postgres.ts | Neon متصلة، 40 جدول، probe ناجحة، وترحيل runtime جار | curl حي 200 | لا VERIFIED حتى بقاء سجلات التطبيق بعد إعادة نشر |
 | T35 | Admin access | VERIFIED | admin | bootstrap-admin | RBAC وbootstrap بلا كلمة سر في Git | فحص كود | MFA واستعادة بريد مالك |
 | T36 | Admin workflows | VERIFIED | admin | admin page | منتجات وطلبات وأسعار maker-checker | فحص كود | CRUD أوسع لاحق |
 | T37 | Backend speed | VERIFIED | backend |  | API محلي سريع، بلا قياس p95 رسمي | Lighthouse TBT 40ms موبايل | قياس حمل لاحق |
@@ -98,4 +98,4 @@
 - Neon: health حي ok، connected وmigrated وprobe ناجحة، 40 جدولا. T34 VERIFIED بحدود: الاتصال والمخطط والبقاء متحققون، وتشغيل المتجر ما زال SQLite للعرض.
 - الهيدر: SiteShell بقى Server Component، وجزر client للبحث والإجراءات والميجا والموبايل ناف.
 - Lighthouse موبايل محلي 5 جولات: وسيط Performance 88 (كان 84)، وزن 487KiB (كان 553)، TBT وسيط 378ms، LCP وسيط 2.55s، Accessibility 100، SEO 69 noindex مقصود.
-- الأعداد: VERIFIED 44، DOING 1 (T26 معاملة Paymob Sandbox حقيقية)، BLOCKED 0. المجموع 45.
+- الأعداد: VERIFIED 43، DOING 2 (T26 معاملة Paymob Sandbox حقيقية وT34 ترحيل Neon الكامل)، BLOCKED 0. المجموع 45.
