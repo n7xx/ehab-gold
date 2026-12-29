@@ -150,13 +150,21 @@ export async function flushToPostgres(force = false): Promise<boolean> {
     const client = await getPool().connect();
     try {
       const cols = await pgColumns(client);
-      const tables = sqliteTables().filter((t) => cols.has(t));
+      let tables = sqliteTables().filter((t) => cols.has(t));
+      if (!force) {
+        try {
+          const dirty = (db.prepare("SELECT name FROM _dirty_tables").all() as { name: string }[]).map((r) => r.name);
+          tables = tables.filter((t) => dirty.includes(t));
+          db.exec("DELETE FROM _dirty_tables");
+        } catch { /* full flush fallback */ }
+      }
+      if (!tables.length) { lastChanges = currentChanges(); return; }
       await client.query("SELECT pg_advisory_lock(7282027)");
       try {
         await client.query("BEGIN");
-        await client.query(
-          `TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
-        );
+        for (const table of [...tables].reverse()) {
+          await client.query(`DELETE FROM "${table}"`).catch(() => undefined);
+        }
         for (const table of tables) {
           const meta = cols.get(table)!;
           const sqliteCols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
@@ -202,8 +210,23 @@ export function postgresSyncLoaded(): boolean {
 }
 
 /** Start the debounced write-through flusher (deployed environments). */
+function installDirtyTriggers(): void {
+  const db = getDb();
+  db.exec("CREATE TEMP TABLE IF NOT EXISTS _dirty_tables (name TEXT PRIMARY KEY)");
+  for (const table of sqliteTables()) {
+    for (const op of ["INSERT", "UPDATE", "DELETE"]) {
+      db.exec(
+        `CREATE TEMP TRIGGER IF NOT EXISTS _dirty_${table}_${op.toLowerCase()}
+         AFTER ${op} ON ${table}
+         BEGIN INSERT OR IGNORE INTO _dirty_tables (name) VALUES ('${table}'); END`,
+      );
+    }
+  }
+}
+
 export function startPostgresSync(): void {
   if (!postgresConfigured()) return;
+  try { installDirtyTriggers(); } catch (err) { console.error("dirty triggers failed", err); }
   const timer = setInterval(() => {
     flushToPostgres().catch((err) => console.error("postgres flush failed", err));
   }, 8000);
