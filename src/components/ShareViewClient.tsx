@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Heart, Lock, AlertCircle } from "lucide-react";
 import { formatMoney, type Locale, type MarketCode } from "@/lib/format";
@@ -104,7 +105,7 @@ export function ShareViewClient({
         {view.items.map((it) => (
           <article key={it.productId} className="product-card">
             <div className="product-media">
-              <img src={it.imageUrl} alt={isAr ? it.nameAr : it.nameEn} />
+              <Image src={it.imageUrl} alt={isAr ? it.nameAr : it.nameEn}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
             </div>
             <div className="product-body">
               <span className="text-xs text-muted">{it.karat}K</span>

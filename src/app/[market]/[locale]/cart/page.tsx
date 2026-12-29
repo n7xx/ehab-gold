@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Trash2, ShoppingBag, Calendar, ArrowLeft, ArrowRight, AlertTriangle } from "lucide-react";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
@@ -59,16 +60,18 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
     });
   }, [params]);
 
-  const load = async () => {
-    const res = await fetch("/api/v1/cart", { cache: "no-store" });
-    if (res.ok) {
-      const data = await res.json();
-      setCart(data);
-      setCouponInput(data.couponCode ?? "");
-    }
-  };
-
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/v1/cart", { cache: "no-store" })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setCart(data);
+        setCouponInput(data.couponCode ?? "");
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const isAr = locale === "ar";
   const base = `/${mCode}/${locale}`;
@@ -172,7 +175,7 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
             {cart.lines.map((line) => (
               <div key={line.lineId} className="panel flex items-center justify-between gap-4 flex-wrap" style={{ padding: 16 }}>
                 <div className="flex items-center gap-4" style={{ flex: 1, minWidth: 240 }}>
-                  <img src={line.imageUrl} alt="" style={{ width: 84, height: 100, objectFit: "cover", borderRadius: 2 }} />
+                  <Image src={line.imageUrl} alt="" style={{ width: 84, height: 100, objectFit: "cover", borderRadius: 2 }}  width={84} height={100} />
                   <div>
                     <span className="badge badge-neutral mb-1">{isAr ? "في السلة (غير محجوزة)" : "In bag"}</span>
                     <div className="font-bold">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
@@ -90,14 +91,14 @@ export default async function HomePage({
     <>
       {/* 1. HERO SCENE — Section 05 #1 */}
       <section className="hero" aria-label={isAr ? "حملة الشبكة" : "Bridal Campaign"}>
-        <picture>
-          <source media="(max-width: 768px)" srcSet="/images/hero-bridal-mobile.jpg" />
-          <img
-            src="/images/hero-bridal.jpg"
-            alt={isAr ? "طقم شبكة ذهب عيار 21 على حرير أسود — قصر مجوهرات إيهاب" : "21K gold bridal necklace and earrings on black silk"}
-            className="hero-bg"
-          />
-        </picture>
+        <Image
+          src="/images/hero-bridal.jpg"
+          alt={isAr ? "طقم شبكة ذهب عيار 21 على حرير أسود — قصر مجوهرات إيهاب" : "21K gold bridal necklace and earrings on black silk"}
+          className="hero-bg"
+          fill
+          priority
+          sizes="100vw"
+        />
         <div className="hero-scrim" aria-hidden="true" />
         <div className="container">
           <div className="hero-content">
@@ -191,7 +192,7 @@ export default async function HomePage({
             {jewelryCats.map((cat) => (
               <Link href={`${base}/jewelry/${cat.slug}`} key={cat.slug} className="category-card">
                 <div className="category-card-media">
-                  <img src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en} loading="lazy" />
+                  <Image src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
                 </div>
                 <div className="category-card-title">
                   <span>{isAr ? cat.name_ar : cat.name_en}</span>
@@ -227,12 +228,12 @@ export default async function HomePage({
       <section className="section section-dark" aria-labelledby="bridal-heading">
         <div className="container editorial-split">
           <div>
-            <img
+            <Image
               src="/images/cat-sets.jpg"
               alt={isAr ? "طقم شبكة كامل" : "Complete bridal gold set"}
               className="editorial-split-img tall"
               style={{ maxHeight: 540 }}
-            />
+             width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
           </div>
           <div>
             <span className="eyebrow" style={{ color: "var(--champagne)" }}>
@@ -425,11 +426,11 @@ export default async function HomePage({
             </div>
           </div>
           <div>
-            <img
+            <Image
               src="/images/branch-seyouf.svg"
               alt={isAr ? "تصور واجهة فرع السيوف — قصر مجوهرات إيهاب" : "El-Seyouf showroom concept"}
               className="editorial-split-img"
-            />
+             width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw"  unoptimized />
           </div>
         </div>
       </section>

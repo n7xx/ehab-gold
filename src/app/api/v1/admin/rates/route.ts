@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, newId, nowIso, toPlain, writeAudit } from "@/lib/db";
+import { getDb, newId, nowIso, toPlain, withTx, writeAudit } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { getActiveRateSnapshot, setSetting } from "@/lib/store-service";
 
@@ -68,6 +68,7 @@ export async function POST(req: NextRequest) {
     }
     const prop = toPlain<{
       id: string;
+      proposed_by: string;
       sell_21_minor: number;
       buy_21_minor: number;
       sell_24_minor: number;
@@ -81,14 +82,21 @@ export async function POST(req: NextRequest) {
     if (!prop || prop.status !== "pending") {
       return NextResponse.json({ code: "NOT_PENDING" }, { status: 409 });
     }
+    if (prop.proposed_by === user!.id) {
+      return NextResponse.json(
+        { code: "MAKER_CHECKER", messageAr: "لا يمكن اعتماد اقتراحك بنفسك. لازم مدير تاني يعتمده." },
+        { status: 403 }
+      );
+    }
     const prev = getActiveRateSnapshot();
     const newIdRate = newId("rate");
     const now = nowIso();
-    db.prepare("UPDATE rate_snapshots SET is_active = 0 WHERE is_active = 1").run();
-    db.prepare(
+    withTx((tx) => {
+    tx.prepare("UPDATE rate_snapshots SET is_active = 0 WHERE is_active = 1").run();
+    tx.prepare(
       `INSERT INTO rate_snapshots
        (id, market_code, currency, source_name, status, sell_24_minor, buy_24_minor, sell_21_minor, buy_21_minor, sell_18_minor, buy_18_minor, sell_14_minor, buy_14_minor, pound_sell_minor, pound_buy_minor, ounce_usd_cents, sequence_num, is_active, recorded_at)
-       VALUES (?, 'eg', 'EGP', 'تعديل إداري معتمد (تجريبي)', 'demo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+       VALUES (?, 'eg', 'EGP', 'manual-admin', 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
     ).run(
       newIdRate,
       prop.sell_24_minor, prop.buy_24_minor,
@@ -100,7 +108,8 @@ export async function POST(req: NextRequest) {
       prev.sequence_num + 1,
       now
     );
-    db.prepare("UPDATE rate_proposals SET status = 'approved', approved_by = ? WHERE id = ?").run(user!.id, prop.id);
+    tx.prepare("UPDATE rate_proposals SET status = 'approved', approved_by = ? WHERE id = ?").run(user!.id, prop.id);
+    });
     setSetting("rates_paused", false);
     writeAudit({
       actorId: user!.id,

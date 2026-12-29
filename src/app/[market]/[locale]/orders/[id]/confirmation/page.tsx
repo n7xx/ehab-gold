@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, Clock, AlertCircle, Printer } from "lucide-react";
+import { CheckCircle2, Clock, AlertCircle } from "lucide-react";
 import { getDb, toPlain, toPlainList } from "@/lib/db";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
 

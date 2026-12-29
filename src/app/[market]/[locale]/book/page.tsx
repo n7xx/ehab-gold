@@ -20,7 +20,10 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
   const sp = useSearchParams();
 
   const [serviceType, setServiceType] = useState<string>(sp.get("service") || "bridal_tryon");
-  const [slotDate, setSlotDate] = useState(getCairoDateString(new Date(Date.now() + 86400000)));
+  const [slotDate, setSlotDate] = useState("");
+  useEffect(() => {
+    Promise.resolve().then(() => setSlotDate(getCairoDateString(new Date(Date.now() + 86400000))));
+  }, []);
   const [slots, setSlots] = useState<Array<{ time: string; remaining: number; available: boolean }>>([]);
   const [slotTime, setSlotTime] = useState("");
   const [contactName, setContactName] = useState("");
@@ -72,7 +75,6 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           contactPhone,
           attendees,
           notes,
-          depositMinor: selectedSvc.deposit,
           items: productId ? [{ productId, variantId: variantId || undefined }] : [],
         }),
       });

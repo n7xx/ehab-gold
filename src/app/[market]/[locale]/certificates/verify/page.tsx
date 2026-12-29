@@ -20,7 +20,18 @@ export default function CertificateVerifyPage() {
   };
 
   useEffect(() => {
-    if (sp.get("code")) verify(sp.get("code")!);
+    const initial = sp.get("code");
+    if (!initial) return;
+    let cancelled = false;
+    fetch(`/api/v1/services?certificate=${encodeURIComponent(initial.trim())}`)
+      .then(async (r) => ({ ok: r.ok, j: await r.json() }))
+      .then(({ ok, j }) => {
+        if (cancelled) return;
+        if (!ok) setErr(j.messageAr || "رمز الشهادة غير موجود.");
+        else setRes(j);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [sp]);
 
   return (

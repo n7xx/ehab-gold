@@ -6,7 +6,8 @@
  */
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { getDb, newId, nowIso, toPlain, toPlainList, writeAudit } from "./db";
+import { getDb, nowIso, toPlain, toPlainList, writeAudit } from "./db";
+import { hashSessionId, issueOwnerToken, verifyOwnerToken } from "./security";
 
 export type UserRole =
   | "customer"
@@ -52,7 +53,7 @@ export function createSession(userId: string, userAgent?: string): { id: string;
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   db.prepare(
     "INSERT INTO sessions (id, user_id, expires_at, user_agent, created_at) VALUES (?, ?, ?, ?, ?)"
-  ).run(id, userId, expiresAt, userAgent ?? null, nowIso());
+  ).run(hashSessionId(id), userId, expiresAt, userAgent ?? null, nowIso());
   return { id, expiresAt };
 }
 
@@ -75,11 +76,11 @@ export function getUserBySessionId(sessionId?: string | null): SessionUser | nul
          JOIN users u ON u.id = s.user_id
          WHERE s.id = ?`
       )
-      .get(sessionId)
+      .get(hashSessionId(sessionId))
   );
   if (!row) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) {
-    db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+    db.prepare("DELETE FROM sessions WHERE id = ?").run(hashSessionId(sessionId));
     return null;
   }
   const branches = toPlainList<{ branch_id: string }>(
@@ -104,15 +105,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 /** Stable guest ownership token for anonymous cart/wishlist/orders/bookings */
 export async function getOwnerToken(): Promise<string> {
   const store = await cookies();
-  const existing = store.get(OWNER_COOKIE)?.value;
-  if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) return existing;
-  const user = await getSessionUser();
-  if (user) return `usr_${user.id}`;
-  return "";
+  return verifyOwnerToken(store.get(OWNER_COOKIE)?.value) ?? "";
 }
 
 export function generateOwnerToken(): string {
-  return `gst_${crypto.randomBytes(12).toString("hex")}`;
+  return issueOwnerToken();
 }
 
 export function canPerformRole(user: SessionUser | null, allowedRoles: UserRole[]): boolean {

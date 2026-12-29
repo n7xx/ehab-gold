@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { Heart, Scale, CheckCircle2, Clock, Truck, AlertCircle } from "lucide-react";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
 import type { CatalogItemView } from "@/lib/store-service";
@@ -83,7 +84,7 @@ export function ProductCard({
         </div>
 
         <Link href={`${base}/products/${item.slug}`} aria-label={isAr ? item.nameAr : item.nameEn}>
-          <img src={item.imageUrl} alt={isAr ? item.nameAr : item.nameEn} loading="lazy" />
+          <Image src={item.imageUrl} alt={isAr ? item.nameAr : item.nameEn}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
         </Link>
       </div>
 

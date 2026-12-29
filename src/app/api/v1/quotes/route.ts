@@ -10,14 +10,12 @@ const QuoteSchema = z.object({
       variantId: z.string().min(1),
       unitId: z.string().nullable().optional(),
       quantity: z.number().int().min(1).max(50),
-      engravingFeeMinor: z.number().int().min(0).optional(),
     })
   ).min(1),
   couponCode: z.string().nullable().optional(),
   fulfillmentMethod: z.enum(["delivery", "pickup"]).optional(),
   governorate: z.string().optional(),
   giftWrap: z.boolean().optional(),
-  settledDepositMinor: z.number().int().min(0).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -49,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     const res = NextResponse.json(result);
     if (setCookie) {
-      res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+      res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
     }
     return res;
   } catch (err) {

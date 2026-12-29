@@ -148,6 +148,11 @@ export function getActiveRateSnapshot(): RateSnapshot {
   if (paused) {
     return { ...r, status: "paused" };
   }
+  const maxAgeMinutes = Number(process.env.GOLD_PRICE_MAX_AGE_MINUTES || 30);
+  const ageMs = Date.now() - new Date(r.recorded_at).getTime();
+  if ((r.status === "live" || r.status === "demo") && ageMs > maxAgeMinutes * 60_000) {
+    return { ...r, status: "stale" };
+  }
   return r;
 }
 
@@ -156,7 +161,8 @@ export function getRateSellForKarat(rate: RateSnapshot, karat: number): number {
   if (karat === 21) return rate.sell_21_minor;
   if (karat === 18) return rate.sell_18_minor;
   if (karat === 14) return rate.sell_14_minor;
-  return rate.sell_21_minor;
+  if (karat === 22) return Math.round((rate.sell_24_minor * 22) / 24);
+  throw new Error(`UNSUPPORTED_KARAT:${karat}`);
 }
 
 export function getRateHistory(limit = 30): RateSnapshot[] {
@@ -733,7 +739,6 @@ export function createQuoteForLines(params: {
   fulfillmentMethod?: "delivery" | "pickup";
   governorate?: string;
   giftWrap?: boolean;
-  settledDepositMinor?: number;
 }): { ok: true; quoteId: string; expiresAt: string; calculation: QuoteCalculation; rateSnapshotId: string } | { ok: false; code: string; status: number; messageAr: string; messageEn: string } {
   const db = getDb();
   const rate = getActiveRateSnapshot();
@@ -770,7 +775,7 @@ export function createQuoteForLines(params: {
 
   for (const item of params.items) {
     const prod = toPlain<ProductRow>(db.prepare("SELECT * FROM products WHERE id = ?").get(item.productId));
-    const variant = toPlain<{ id: string; gross_micro_grams: number; non_gold_micro_grams: number; karat: number }>(
+    const variant = toPlain<{ id: string; product_id: string; gross_micro_grams: number; non_gold_micro_grams: number; karat: number }>(
       db.prepare("SELECT * FROM variants WHERE id = ?").get(item.variantId)
     );
     if (!prod || !variant) {
@@ -782,15 +787,27 @@ export function createQuoteForLines(params: {
         messageEn: "One of the selected items could not be found.",
       };
     }
+    if (variant.product_id !== prod.id || ![14, 18, 21, 22, 24].includes(variant.karat)) {
+      return { ok: false, code: "PRODUCT_NOT_FOUND", status: 404, messageAr: "إحدى القطع غير متوفرة في الكتالوج.", messageEn: "One of the selected items could not be found." };
+    }
+    if (!prod.is_standard_qty && item.quantity !== 1) {
+      return { ok: false, code: "STOCK_CONFLICT", status: 409, messageAr: "القطعة الفريدة متاحة بعدد واحد فقط.", messageEn: "A unique piece is available in quantity one only." };
+    }
     const unit = item.unitId
-      ? toPlain<{ id: string; gross_micro_grams: number; non_gold_micro_grams: number }>(
+      ? toPlain<{ id: string; product_id: string; variant_id: string; quantity: number; gross_micro_grams: number; non_gold_micro_grams: number }>(
           db.prepare("SELECT * FROM inventory_units WHERE id = ?").get(item.unitId)
         )
-      : toPlain<{ id: string; gross_micro_grams: number; non_gold_micro_grams: number }>(
+      : toPlain<{ id: string; product_id: string; variant_id: string; quantity: number; gross_micro_grams: number; non_gold_micro_grams: number }>(
           db
             .prepare("SELECT * FROM inventory_units WHERE variant_id = ? AND status IN ('available','made_to_order') LIMIT 1")
             .get(variant.id)
         );
+    if (item.unitId && (!unit || unit.product_id !== prod.id || unit.variant_id !== variant.id)) {
+      return { ok: false, code: "PRODUCT_NOT_FOUND", status: 404, messageAr: "إحدى القطع غير متوفرة في الكتالوج.", messageEn: "One of the selected items could not be found." };
+    }
+    if (prod.is_standard_qty && unit && unit.quantity < item.quantity) {
+      return { ok: false, code: "STOCK_CONFLICT", status: 409, messageAr: "الكمية المطلوبة أكبر من المخزون المتاح.", messageEn: "Requested quantity exceeds available stock." };
+    }
     if (unit && !prod.is_made_to_order && !prod.is_standard_qty) {
       if (requestedUnits.includes(unit.id)) {
         return {
@@ -804,7 +821,7 @@ export function createQuoteForLines(params: {
       requestedUnits.push(unit.id);
     }
     pricingLines.push(
-      buildPricingInputFromRows(prod, variant, unit, rate, item.quantity, item.engravingFeeMinor ?? 0)
+      buildPricingInputFromRows(prod, variant, unit, rate, item.quantity, getSetting<number>("engraving_fee_minor", 0))
     );
   }
 
@@ -835,7 +852,7 @@ export function createQuoteForLines(params: {
     coupon,
     deliveryMinor,
     giftWrapMinor,
-    settledDepositsAppliedMinor: params.settledDepositMinor ?? 0,
+    settledDepositsAppliedMinor: 0,
   });
 
   // Check insured shipping cap
@@ -882,7 +899,7 @@ export function createAtomicHold(params: {
     const result = withTx((tx) => {
       const expanded = expandRequiredUnits(tx, params.unitIds);
       const holdId = newId("hld");
-      const version = 1;
+      let version = 1;
 
       for (const uid of expanded) {
         const unit = toPlain<{
@@ -894,7 +911,7 @@ export function createAtomicHold(params: {
           product_id: string;
         }>(tx.prepare("SELECT * FROM inventory_units WHERE id = ?").get(uid));
 
-        if (!unit) continue;
+        if (!unit) throw new Error(`CONFLICT:${uid}`);
         if (unit.status === "made_to_order") continue;
         if (unit.status !== "available" || unit.quantity <= 0) {
           throw new Error(`CONFLICT:${uid}`);
@@ -906,6 +923,7 @@ export function createAtomicHold(params: {
         // For unique pieces (non-batch), lock status='held' with incremented version
         if (!prod?.is_standard_qty) {
           const nextVer = (unit.hold_version ?? 0) + 1;
+          version = Math.max(version, nextVer);
           const upd = tx
             .prepare(
               `UPDATE inventory_units
@@ -1017,7 +1035,7 @@ export function processPaymentWebhook(params: {
         const unit = toPlain<{ status: string; sold_order_id: string | null; quantity: number; product_id: string }>(
           tx.prepare("SELECT status, sold_order_id, quantity, product_id FROM inventory_units WHERE id = ?").get(l.unit_id)
         );
-        if (!unit) continue;
+        if (!unit) { unitConflict = true; break; }
         if (unit.status === "sold" && unit.sold_order_id && unit.sold_order_id !== order.id) {
           unitConflict = true;
           break;
@@ -1339,7 +1357,6 @@ export function createBookingAtomic(params: {
   attendees: number;
   notes?: string;
   items?: Array<{ productId: string; variantId?: string; unitId?: string; titleAr?: string }>;
-  depositMinor?: number;
 }) {
   return withTx((tx) => {
     const branch = toPlain<{ id: string; slot_capacity: number }>(
@@ -1348,16 +1365,20 @@ export function createBookingAtomic(params: {
     if (!branch) {
       return { ok: false as const, code: "BRANCH_NOT_FOUND", messageAr: "الفرع غير موجود.", messageEn: "Branch not found." };
     }
+    const slotAt = new Date(`${params.slotDate}T${params.slotTime}:00+02:00`);
+    if (Number.isNaN(slotAt.getTime()) || slotAt.getTime() <= Date.now()) {
+      return { ok: false as const, code: "SLOT_IN_PAST", messageAr: "اختر موعدًا قادمًا.", messageEn: "Choose a future appointment time." };
+    }
     const existing = (
       tx
         .prepare(
-          `SELECT COUNT(*) as c FROM bookings
+          `SELECT COALESCE(SUM(attendees),0) as c FROM bookings
            WHERE branch_id = ? AND slot_date = ? AND slot_time = ? AND status IN ('confirmed','requested','checked_in')`
         )
         .get(branch.id, params.slotDate, params.slotTime) as { c: number }
     ).c;
 
-    if (existing >= branch.slot_capacity) {
+    if (existing + Math.max(1, params.attendees || 1) > branch.slot_capacity) {
       return {
         ok: false as const,
         code: "SLOT_TAKEN",
@@ -1370,9 +1391,11 @@ export function createBookingAtomic(params: {
     const num = `BK-2026-${Math.floor(1000 + Math.random() * 8999)}`;
     const accessToken = crypto.randomBytes(12).toString("hex");
     const now = nowIso();
-    const deposit = Math.max(0, Math.round(params.depositMinor ?? 0));
-    const status = params.serviceType === "general_visit" ? "confirmed" : "confirmed";
-    const depStatus = deposit > 0 ? "paid" : "none"; // simulated deposit settlement for demo flow
+    // Deposit amount is server policy, never client input, and stays
+    // unpaid until a verified payment settles it.
+    const deposit = params.serviceType === "deposit_hold" ? getSetting<number>("booking_deposit_minor", 200000) : 0;
+    const status = "confirmed";
+    const depStatus = deposit > 0 ? "unpaid" : "none";
 
     tx.prepare(
       `INSERT INTO bookings

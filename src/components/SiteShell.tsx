@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -328,7 +329,7 @@ export function SiteShell({
           <div className="mega-menu" role="region" aria-label={isAr ? "أقسام المشغولات" : "Jewelry categories"}>
             <div className="container mega-grid">
               <div className="mega-col">
-                <h4>{isAr ? "حسب نوع القطعة" : "By Category"}</h4>
+                <h2>{isAr ? "حسب نوع القطعة" : "By Category"}</h2>
                 <ul>
                   <li><Link href={`${base}/shop`} onClick={() => setMegaOpen(false)}>{isAr ? "كل المنتجات (120)" : "All Products (120)"}</Link></li>
                   <li><Link href={`${base}/jewelry/rings`} onClick={() => setMegaOpen(false)}>{isAr ? "خواتم وسوليتر" : "Rings & Solitaires"}</Link></li>
@@ -343,14 +344,14 @@ export function SiteShell({
                 </ul>
               </div>
               <div className="mega-col">
-                <h4>{isAr ? "حسب العيار" : "By Karat"}</h4>
+                <h2>{isAr ? "حسب العيار" : "By Karat"}</h2>
                 <ul>
                   <li><Link href={`${base}/shop?karat=24`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 24 (سبائك صافية)" : "24K Pure Gold"}</Link></li>
                   <li><Link href={`${base}/shop?karat=21`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 21 (المشغولات المصرية)" : "21K Egyptian Gold"}</Link></li>
                   <li><Link href={`${base}/shop?karat=18`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 18 (التصميمات العصرية)" : "18K Fine Jewelry"}</Link></li>
                   <li><Link href={`${base}/shop?karat=14`} onClick={() => setMegaOpen(false)}>{isAr ? "ذهب عيار 14" : "14K Gold"}</Link></li>
                 </ul>
-                <h4 style={{ marginTop: 18 }}>{isAr ? "الاستثمار والادخار" : "Bullion"}</h4>
+                <h2 style={{ marginTop: 18 }}>{isAr ? "الاستثمار والادخار" : "Bullion"}</h2>
                 <ul>
                   <li><Link href={`${base}/bullion/bars`} onClick={() => setMegaOpen(false)}>{isAr ? "السبائك المغلفة" : "Gold Bars"}</Link></li>
                   <li><Link href={`${base}/bullion/coins`} onClick={() => setMegaOpen(false)}>{isAr ? "الجنيهات وأجزاؤها" : "Gold Coins"}</Link></li>
@@ -359,7 +360,7 @@ export function SiteShell({
                 </ul>
               </div>
               <div className="mega-col">
-                <h4>{isAr ? "الخدمات الخاصة" : "Concierge Services"}</h4>
+                <h2>{isAr ? "الخدمات الخاصة" : "Concierge Services"}</h2>
                 <ul>
                   <li><Link href={`${base}/bridal/builder`} onClick={() => setMegaOpen(false)}>{isAr ? "كوّني شبكتك حسب ميزانيتك" : "Bridal Suite Builder"}</Link></li>
                   <li><Link href={`${base}/gifts/finder`} onClick={() => setMegaOpen(false)}>{isAr ? "مساعد اختيار الهدية" : "Gift Finder"}</Link></li>
@@ -371,7 +372,7 @@ export function SiteShell({
                 </ul>
               </div>
               <div className="mega-feature">
-                <img src="/images/cat-sets.jpg" alt={isAr ? "تشكيلة الشبكة الملكية" : "Bridal Suite"} />
+                <Image src="/images/cat-sets.jpg" alt={isAr ? "تشكيلة الشبكة الملكية" : "Bridal Suite"}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
                 <p className="text-sm" style={{ color: "#DED7C9", marginBottom: 8 }}>
                   {isAr ? "اختاري شبكتك قطعة بقطعة ضمن ميزانيتك" : "Compose your bridal suite piece by piece"}
                 </p>
@@ -408,7 +409,7 @@ export function SiteShell({
               </p>
             </div>
             <div className="footer-col">
-              <h4>{isAr ? "التسوق والأقسام" : "Shop"}</h4>
+              <h2>{isAr ? "التسوق والأقسام" : "Shop"}</h2>
               <ul>
                 <li><Link href={`${base}/shop`}>{isAr ? "كل المشغولات" : "All Jewelry"}</Link></li>
                 <li><Link href={`${base}/bridal/builder`}>{isAr ? "كوّني شبكتك" : "Bridal Builder"}</Link></li>
@@ -418,7 +419,7 @@ export function SiteShell({
               </ul>
             </div>
             <div className="footer-col">
-              <h4>{isAr ? "الأسعار والخدمات" : "Prices & Services"}</h4>
+              <h2>{isAr ? "الأسعار والخدمات" : "Prices & Services"}</h2>
               <ul>
                 <li><Link href={`${base}/prices`}>{isAr ? "مركز أسعار الذهب" : "Gold Price Center"}</Link></li>
                 <li><Link href={`${base}/pricing-methodology`}>{isAr ? "منهجية التسعير" : "Pricing Methodology"}</Link></li>
@@ -429,7 +430,7 @@ export function SiteShell({
               </ul>
             </div>
             <div className="footer-col">
-              <h4>{isAr ? "السياسات والدعم" : "Policies & Trust"}</h4>
+              <h2>{isAr ? "السياسات والدعم" : "Policies & Trust"}</h2>
               <ul>
                 <li><Link href={`${base}/policies/pricing`}>{isAr ? "صلاحية التسعير" : "Quote Policy"}</Link></li>
                 <li><Link href={`${base}/policies/deposits-bookings`}>{isAr ? "الحجز والعربون" : "Deposits & Bookings"}</Link></li>

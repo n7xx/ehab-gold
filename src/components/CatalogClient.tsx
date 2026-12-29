@@ -75,7 +75,7 @@ export function CatalogClient({
 
   const resetAll = () => router.push(pathname);
 
-  const FilterControls = () => (
+  const renderFilterControls = () => (
     <div className="flex-col gap-4">
       <div className="field">
         <label className="field-label">{isAr ? "الفئة" : "Category"}</label>
@@ -274,7 +274,7 @@ export function CatalogClient({
       <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 28, alignItems: "start" }} className="catalog-layout">
         <aside className="panel desktop-only" style={{ position: "sticky", top: 140 }}>
           <h3 style={{ fontSize: "1.05rem", marginBottom: 14 }}>{isAr ? "تصفية النتائج" : "Refine"}</h3>
-          <FilterControls />
+          {renderFilterControls()}
         </aside>
 
         <div>
@@ -335,7 +335,7 @@ export function CatalogClient({
                 <X size={20} color="#27211B" />
               </button>
             </div>
-            <FilterControls />
+            {renderFilterControls()}
             <button type="button" className="btn btn-primary w-full mt-4" onClick={() => setDrawerOpen(false)}>
               {isAr ? `عرض ${total} قطعة` : `Show ${total} pieces`}
             </button>

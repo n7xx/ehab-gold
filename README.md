@@ -7,7 +7,6 @@
 ## التشغيل السريع
 
 ```bash
-cd /home/antigravity/ehab-gold
 npm install
 npx tsx src/lib/seed.ts --reset   # يولّد 120 تصميمًا عبر 11 فئة + الأسعار والحسابات التجريبية
 npm run dev
@@ -23,8 +22,10 @@ npm run dev
 ## أوامر البناء والاختبار
 
 ```bash
+npm run lint
+npm run typecheck
+npm test
 npm run build
-npx tsx --test tests/acceptance.test.ts
 ```
 
 ## الوثائق المرفقة

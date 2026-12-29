@@ -56,14 +56,22 @@ export default async function PricesPage({
           <span className="eyebrow">{isAr ? "مركز أسعار الذهب" : "Gold Price Center"}</span>
           <h1 className="section-title">{isAr ? "أسعار الذهب اليوم — للمعدن فقط قبل المصنعية" : "Gold Rates — Metal Only Before Workmanship"}</h1>
           <p className="text-sm text-secondary mt-2">
+            {isAr ? "المصدر: " : "Source: "}
+            {rate.source_name === "gramaty" ? (
+              <a href="https://gramaty.app/prices" target="_blank" rel="noopener noreferrer">
+                {isAr ? "جراماتي (gramaty.app)" : "Gramaty (gramaty.app)"}
+              </a>
+            ) : (
+              rate.source_name
+            )}
             {isAr
-              ? `المصدر: ${rate.source_name} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} • توقيت ${market.code === "eg" ? "القاهرة" : "الرياض"}`
-              : `Source: ${rate.source_name} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)}`}
+              ? ` • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} • توقيت القاهرة`
+              : ` • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} Cairo time`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`badge ${rate.status === "paused" ? "badge-burgundy" : "badge-gold"}`}>
-            {rate.status === "paused" ? (isAr ? "متوقف مؤقتًا" : "Paused") : (isAr ? "حالة الاتصال: تجريبي" : "Status: Demo")}
+            {rate.status === "paused" ? (isAr ? "متوقف مؤقتًا" : "Paused") : rate.status === "stale" ? (isAr ? "السعر قديم، جار التحديث" : "Stale, refreshing") : rate.status === "live" ? (isAr ? "سعر السوق المصري مباشر" : "Live Egyptian market") : (isAr ? "حالة الاتصال: تجريبي" : "Status: Demo")}
           </span>
           <span className="badge badge-neutral">
             {isAr ? "الأونصة العالمية:" : "Global Oz:"} <bdi className="tabular">${(rate.ounce_usd_cents / 100).toFixed(0)}</bdi>

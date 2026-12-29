@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json({ ok: true, id: setId, shareToken }, { status: 201 });
   if (setCookie) {
-    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
 }

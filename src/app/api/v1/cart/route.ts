@@ -83,7 +83,6 @@ function hydrateCart(ownerToken: string) {
         variantId: l.variantId,
         unitId: l.unitId,
         quantity: l.quantity,
-        engravingFeeMinor: l.options?.engravingFeeMinor ?? 0,
       })),
       couponCode: cart.coupon_code,
       fulfillmentMethod: "pickup",
@@ -111,7 +110,7 @@ export async function GET() {
   const data = hydrateCart(owner);
   const res = NextResponse.json(data);
   if (isNew) {
-    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
 }
@@ -178,7 +177,7 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json(hydrateCart(owner), { status: 201 });
   if (isNew) {
-    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Scale, Trash2 } from "lucide-react";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
@@ -25,10 +26,7 @@ export default function ComparePage({ params }: { params: Promise<{ market: stri
   }, [params]);
 
   useEffect(() => {
-    if (compareIds.length === 0) {
-      setDetails([]);
-      return;
-    }
+    if (compareIds.length === 0) return;
     Promise.all(
       compareIds.map((id) => fetch(`/api/v1/products/${encodeURIComponent(id)}`).then((r) => (r.ok ? r.json() : null)))
     ).then((res) => setDetails(res.filter(Boolean)));
@@ -65,7 +63,7 @@ export default function ComparePage({ params }: { params: Promise<{ market: stri
                 <th>{isAr ? "المواصفة" : "Specification"}</th>
                 {details.map((d) => (
                   <th key={d.product.id} style={{ minWidth: 190 }}>
-                    <img src={d.product.imageUrl} alt="" style={{ width: 72, height: 88, objectFit: "cover", borderRadius: 2, marginBottom: 8 }} />
+                    <Image src={d.product.imageUrl} alt="" style={{ width: 72, height: 88, objectFit: "cover", borderRadius: 2, marginBottom: 8 }}  width={72} height={88} />
                     <div><Link href={`${base}/products/${d.product.slug}`} className="btn-link">{isAr ? d.product.nameAr : d.product.nameEn}</Link></div>
                     <button type="button" className="text-xs text-burgundy" style={{ background: "none", border: "none", padding: 0, cursor: "pointer", marginTop: 4 }} onClick={() => toggleCompare(d.product.id)}>
                       {isAr ? "إزالة" : "Remove"}

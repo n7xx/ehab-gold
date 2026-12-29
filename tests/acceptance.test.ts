@@ -291,7 +291,7 @@ test("18, 19 & 22. Slot capacity collision, safe reschedule rollback, and single
   if (!b4.ok) assert.equal(b4.code, "SLOT_TAKEN");
 
   // Safe reschedule to full slot keeps original intact!
-  const bOther = createBookingAtomic({ ownerToken: "t5", branchId: "seyouf", serviceType: "deposit_hold", slotDate: date, slotTime: "16:00", contactName: "E", contactPhone: "+20105", attendees: 1, depositMinor: 200000 });
+  const bOther = createBookingAtomic({ ownerToken: "t5", branchId: "seyouf", serviceType: "deposit_hold", slotDate: date, slotTime: "16:00", contactName: "E", contactPhone: "+20105", attendees: 1 });
   assert.equal(bOther.ok, true);
   if (bOther.ok) {
     const failResch = rescheduleBookingAtomic({ bookingId: bOther.id, newDate: date, newTime: "15:00" });
@@ -306,6 +306,9 @@ test("18, 19 & 22. Slot capacity collision, safe reschedule rollback, and single
        VALUES (?, ?, 'own_dep', 'br_seyouf', 'awaiting_payment', 'created', 'pickup', 'E', '+20105', 2165000, 0, 2165000, 'EGP', ?, ?)`
     ).run(ordId, `EG-DEP-${Date.now()}`, nowIso(), nowIso());
 
+    const unpaid = applyDepositToOrderOnce({ bookingId: bOther.id, orderId: ordId });
+    assert.equal(unpaid.ok, false);
+    getDb().prepare("UPDATE bookings SET deposit_status='paid' WHERE id=?").run(bOther.id);
     const d1 = applyDepositToOrderOnce({ bookingId: bOther.id, orderId: ordId });
     const d2 = applyDepositToOrderOnce({ bookingId: bOther.id, orderId: ordId });
     assert.equal(d1.ok, true);

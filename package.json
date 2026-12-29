@@ -1,12 +1,17 @@
 {
   "name": "ehab-gold",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/acceptance.test.ts",
+    "seed": "tsx src/lib/seed.ts",
+    "bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
+    "prebuild": "node scripts/generate-brand-assets.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.96.0",
@@ -16,12 +21,16 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^10",
+    "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.17",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

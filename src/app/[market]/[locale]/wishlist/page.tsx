@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Heart, Trash2 } from "lucide-react";
 import { formatMoney, type Locale, type MarketCode } from "@/lib/format";
@@ -42,7 +43,7 @@ export default function WishlistPage({ params }: { params: Promise<{ market: str
             <article key={it.productId} className="product-card">
               <div className="product-media">
                 <Link href={`${base}/products/${it.slug}`}>
-                  <img src={it.imageUrl} alt={isAr ? it.nameAr : it.nameEn} />
+                  <Image src={it.imageUrl} alt={isAr ? it.nameAr : it.nameEn}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
                 </Link>
               </div>
               <div className="product-body">

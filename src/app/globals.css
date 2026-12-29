@@ -19,7 +19,7 @@
   --white: #FFFFFF;
   --ink: #27211B;
   --ink-secondary: #5C5247;
-  --ink-muted: #786D60;
+  --ink-muted: #5F5346;
   --emerald: #17634C;
   --emerald-bg: #EAF3EF;
   --burgundy: #982F37;
@@ -31,10 +31,10 @@
   --border-dark: rgba(226, 191, 120, 0.22);
 
   /* Typography */
-  --font-display-ar: "Noto Naskh Arabic", "Times New Roman", serif;
-  --font-body-ar: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
-  --font-display-en: "Cormorant Garamond", Georgia, serif;
-  --font-body-en: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display-ar: var(--font-display-ar-next), "Noto Naskh Arabic", "Times New Roman", serif;
+  --font-body-ar: var(--font-body-ar-next), "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-display-en: var(--font-display-en-next), "Cormorant Garamond", Georgia, serif;
+  --font-body-en: var(--font-body-en-next), "Inter", system-ui, -apple-system, sans-serif;
 
   /* Active language font bindings */
   --font-display: var(--font-display-ar);
@@ -494,7 +494,7 @@ textarea:focus-visible {
   gap: 32px;
   align-items: start;
 }
-.mega-col h4 {
+.mega-col h2 {
   color: var(--champagne);
   font-size: 0.85rem;
   font-family: var(--font-body);
@@ -1306,7 +1306,7 @@ html[lang="ar"] .eyebrow {
 @media (max-width: 560px) {
   .footer-grid { grid-template-columns: 1fr; }
 }
-.footer-col h4 {
+.footer-col h2 {
   color: var(--champagne);
   font-family: var(--font-body);
   font-size: 0.9rem;

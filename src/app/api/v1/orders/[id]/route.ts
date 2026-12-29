@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, toPlain, toPlainList } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
+import { stripSecrets } from "@/lib/security";
 
 export async function GET(
   req: NextRequest,
@@ -43,5 +44,5 @@ export async function GET(
     db.prepare("SELECT id, provider, amount_minor, currency, status, provider_reference, failure_reason, created_at FROM payment_attempts WHERE order_id = ? ORDER BY created_at DESC").all(String(order.id))
   );
 
-  return NextResponse.json({ order, lines, paymentAttempts: attempts });
+  return NextResponse.json({ order: stripSecrets(order), lines, paymentAttempts: attempts });
 }

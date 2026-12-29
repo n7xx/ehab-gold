@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { MapPin, Clock, Phone, Calendar } from "lucide-react";
 import { getPublicBranches } from "@/lib/store-service";
 import { getLocale, getMarket, isBranchOpenNow } from "@/lib/format";
@@ -42,7 +43,7 @@ export default async function BranchDetailPage({
           </div>
         </div>
         <div>
-          <img src="/images/branch-seyouf.svg" alt={branch.name_ar} className="editorial-split-img" />
+          <Image src="/images/branch-seyouf.svg" alt={branch.name_ar} className="editorial-split-img"  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw"  unoptimized />
         </div>
       </div>
     </div>

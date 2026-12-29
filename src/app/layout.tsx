@@ -1,39 +1,120 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Noto_Naskh_Arabic, IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
 import "./globals.css";
 
 const notoNaskh = Noto_Naskh_Arabic({
   subsets: ["arabic"],
-  weight: ["500", "600", "700"],
-  variable: "--font-display-ar",
+  weight: ["600", "700"],
+  variable: "--font-display-ar-next",
   display: "swap",
 });
 
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-body-ar",
+  weight: ["400", "600", "700"],
+  variable: "--font-body-ar-next",
   display: "swap",
 });
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-display-en",
+  weight: ["600", "700"],
+  preload: false,
+  variable: "--font-display-en-next",
   display: "swap",
 });
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-body-en",
+  weight: ["400", "600", "700"],
+  preload: false,
+  variable: "--font-body-en-next",
   display: "swap",
 });
 
+const siteUrl = process.env.APP_URL || "https://ehab-gold.vercel.app";
+const isDemo = process.env.DEMO_MODE === "true";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#12100c",
+  colorScheme: "light",
+};
+
 export const metadata: Metadata = {
-  title: "قصر مجوهرات إيهاب وأخواته | EHAB GOLD",
-  description: "منصة قصر مجوهرات إيهاب وأخواته لشراء الذهب والمشغولات والشبكة والسبائك بشفافية السعر والوزن والمصنعية. نسخة تجريبية للعرض.",
-  robots: { index: false, follow: false }, // Demo environment must not be indexed (Section 22)
+  metadataBase: new URL(siteUrl),
+  applicationName: "EHAB GOLD",
+  title: {
+    default: "قصر مجوهرات إيهاب وأخواته | EHAB GOLD",
+    template: "%s | EHAB GOLD",
+  },
+  description:
+    "قصر مجوهرات إيهاب وأخواته في مصر: ذهب ومشغولات وشبكة عروسة وسبائك وجنيهات ذهب بأسعار واضحة تشمل الوزن والعيار والمصنعية.",
+  keywords: [
+    "أسعار الذهب اليوم",
+    "سعر الذهب عيار 21",
+    "سعر الذهب عيار 18",
+    "شراء ذهب أون لاين في مصر",
+    "خواتم ذهب",
+    "شبكة عروسة",
+    "سبائك ذهب",
+    "جنيهات ذهب",
+    "مجوهرات إيهاب وأخواته",
+  ],
+  authors: [{ name: "EHAB GOLD" }],
+  creator: "EHAB GOLD",
+  publisher: "EHAB GOLD",
+  category: "jewelry",
+  robots: isDemo
+    ? { index: false, follow: false }
+    : { index: true, follow: true, googleBot: { index: true, follow: true } },
+  alternates: {
+    canonical: "/eg/ar",
+    languages: { "ar-EG": "/eg/ar", "en-EG": "/eg/en" },
+  },
+  icons: {
+    icon: [
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  manifest: "/manifest.webmanifest",
+  openGraph: {
+    type: "website",
+    locale: "ar_EG",
+    alternateLocale: ["en_EG"],
+    url: siteUrl,
+    siteName: "EHAB GOLD",
+    title: "قصر مجوهرات إيهاب وأخواته | EHAB GOLD",
+    description: "ذهب ومجوهرات وسبائك بأسعار واضحة تشمل الوزن والعيار والمصنعية.",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "EHAB GOLD" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "EHAB GOLD | قصر مجوهرات إيهاب وأخواته",
+    description: "ذهب ومجوهرات وسبائك بأسعار واضحة تشمل الوزن والعيار والمصنعية.",
+    images: ["/og-image.png"],
+  },
+  other: {
+    "apple-mobile-web-app-title": "EHAB GOLD",
+    "mobile-web-app-capable": "yes",
+  },
+};
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "JewelryStore",
+  name: "قصر مجوهرات إيهاب وأخواته",
+  alternateName: "EHAB GOLD",
+  url: siteUrl,
+  logo: `${siteUrl}/icon-512.png`,
+  image: `${siteUrl}/og-image.png`,
+  currenciesAccepted: "EGP",
+  paymentAccepted: "Cash, Credit Card",
+  areaServed: { "@type": "Country", name: "Egypt" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -44,7 +125,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${notoNaskh.variable} ${ibmPlexArabic.variable} ${cormorant.variable} ${inter.variable}`}
       suppressHydrationWarning
     >
-      <body>{children}</body>
+      <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

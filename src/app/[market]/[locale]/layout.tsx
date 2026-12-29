@@ -1,10 +1,34 @@
 import React from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { StoreProvider } from "@/components/StoreProvider";
 import { SiteShell } from "@/components/SiteShell";
 import { getActiveRateSnapshot } from "@/lib/store-service";
 import { getLocale, getMarket } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
+
+const MARKETS = new Set(["eg", "sa"]);
+const LOCALES = new Set(["ar", "en"]);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ market: string; locale: string }>;
+}): Promise<Metadata> {
+  const { market, locale } = await params;
+  const isAr = locale === "ar";
+  return {
+    alternates: {
+      canonical: `/${market}/${locale}`,
+      languages: {
+        "ar-EG": `/${market}/ar`,
+        "en-EG": `/${market}/en`,
+      },
+    },
+    openGraph: { locale: isAr ? "ar_EG" : "en_EG" },
+  };
+}
 
 export default async function MarketLocaleLayout({
   children,
@@ -14,6 +38,7 @@ export default async function MarketLocaleLayout({
   params: Promise<{ market: string; locale: string }>;
 }) {
   const { market, locale } = await params;
+  if (!MARKETS.has(market) || !LOCALES.has(locale)) notFound();
   const marketCfg = getMarket(market);
   const loc = getLocale(locale);
   const rate = getActiveRateSnapshot();

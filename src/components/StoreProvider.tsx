@@ -63,16 +63,24 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
   }, []);
 
   useEffect(() => {
-    refreshCart();
-    try {
-      const savedWl = localStorage.getItem(WL_KEY);
-      if (savedWl) setWishlist(JSON.parse(savedWl));
-      const savedCmp = localStorage.getItem(CMP_KEY);
-      if (savedCmp) setCompareIds(JSON.parse(savedCmp));
-    } catch {
-      // ignore storage errors
-    }
-  }, [refreshCart]);
+    let cancelled = false;
+    fetch("/api/v1/cart", { cache: "no-store" })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data) => { if (!cancelled && data) setCartCount(data.count ?? 0); })
+      .catch(() => {});
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const savedWl = localStorage.getItem(WL_KEY);
+        if (savedWl) setWishlist(JSON.parse(savedWl));
+        const savedCmp = localStorage.getItem(CMP_KEY);
+        if (savedCmp) setCompareIds(JSON.parse(savedCmp));
+      } catch {
+        // ignore storage errors
+      }
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const toggleWishlist = useCallback(
     (item: Omit<WishlistItemLocal, "listName">, listName = locale === "ar" ? "شبكتي" : "My Shabka") => {

@@ -289,8 +289,9 @@ export function runSeed(opts: { forceReset?: boolean } = {}) {
     null
   );
 
-  // 3. Demo Users (passwords generated or from DEMO_PASSWORD env; never hardcoded in client UI)
-  const demoPassword = process.env.DEMO_PASSWORD || "EhabDemo#" + crypto.randomBytes(4).toString("hex");
+  // 3. Demo Users: created ONLY in explicit demo mode, never in production.
+  const demoEnabled = process.env.DEMO_MODE === "true";
+  const demoPasswords = new Map<string, string>();
   const demoUsers: Array<{ id: string; email: string; phone: string; fullName: string; role: string; branchIds: string[] }> = [
     { id: "usr_admin", email: "admin@ehabgold.demo", phone: "+201000000001", fullName: "إدارة قصر إيهاب (تجريبي)", role: "admin", branchIds: ["br_seyouf", "br_sandbox"] },
     { id: "usr_sales", email: "sales@ehabgold.demo", phone: "+201000000002", fullName: "مسؤول مبيعات السيوف", role: "sales", branchIds: ["br_seyouf"] },
@@ -305,20 +306,24 @@ export function runSeed(opts: { forceReset?: boolean } = {}) {
     VALUES (?, ?, ?, ?, ?, ?, 'ar', 0, ?)
   `);
   const insMem = db.prepare("INSERT OR IGNORE INTO branch_memberships (user_id, branch_id) VALUES (?, ?)");
-  for (const u of demoUsers) {
-    insUser.run(u.id, u.email, u.phone, u.fullName, hashPassword(demoPassword), u.role, now);
-    for (const bid of u.branchIds) insMem.run(u.id, bid);
+  if (demoEnabled) {
+    for (const u of demoUsers) {
+      const password = process.env.DEMO_PASSWORD || `EhabDemo#${crypto.randomBytes(12).toString("base64url")}`;
+      demoPasswords.set(u.email, password);
+      insUser.run(u.id, u.email, u.phone, u.fullName, hashPassword(password), u.role, now);
+      for (const bid of u.branchIds) insMem.run(u.id, bid);
+    }
   }
 
   // Persist local demo credentials hint strictly outside public/ and source code
-  if (process.env.NODE_ENV !== "production" || process.env.DEMO_MODE === "true") {
+  if (demoEnabled && process.env.NODE_ENV !== "production") {
     const dataDir = path.join(process.cwd(), "data");
     fs.mkdirSync(dataDir, { recursive: true });
     if (!fs.existsSync(path.join(dataDir, "demo-credentials.txt")) || opts.forceReset) {
       fs.writeFileSync(
         path.join(dataDir, "demo-credentials.txt"),
-        `EHAB GOLD LOCAL DEMO ACCOUNTS (DO NOT COMMIT)\nPassword: ${demoPassword}\n\n` +
-          demoUsers.map((u) => `${u.role.padEnd(10)} ${u.email}`).join("\n") +
+        "EHAB GOLD LOCAL DEMO ACCOUNTS (DO NOT COMMIT)\n" +
+          demoUsers.map((u) => `${u.role.padEnd(10)} ${u.email}  ${demoPasswords.get(u.email) ?? ""}`).join("\n") +
           "\n"
       );
     }
@@ -1002,7 +1007,7 @@ export function runSeed(opts: { forceReset?: boolean } = {}) {
       // Weight ranges appropriate per category
       let grossMicro = 4000;
       let pieceCount = 1;
-      let isStandardQty = isBullion;
+      const isStandardQty = isBullion;
       let workType: "per_gram" | "per_unit" | "included" = isBullion ? "per_gram" : "per_gram";
       let workValue = 18000;
       let img = cat.image_url;

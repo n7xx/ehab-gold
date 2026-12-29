@@ -4,6 +4,7 @@ import { getDb, newId, nowIso, toPlain, toPlainList, withTx } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
 import { createAtomicHold, createQuoteForLines } from "@/lib/store-service";
 import type { QuoteCalculation } from "@/lib/pricing";
+import { stripSecrets } from "@/lib/security";
 
 const CreateOrderSchema = z.object({
   quoteId: z.string().optional(),
@@ -13,8 +14,7 @@ const CreateOrderSchema = z.object({
         productId: z.string(),
         variantId: z.string(),
         unitId: z.string().nullable().optional(),
-        quantity: z.number().int().min(1).default(1),
-        engravingFeeMinor: z.number().int().min(0).optional(),
+        quantity: z.number().int().min(1).max(50).default(1),
       })
     )
     .optional(),
@@ -46,7 +46,7 @@ export async function GET() {
       )
       .all(owner || "", user?.id ?? "__none__")
   );
-  return NextResponse.json({ orders });
+  return NextResponse.json({ orders: orders.map((o) => stripSecrets(o)) });
 }
 
 export async function POST(req: NextRequest) {
@@ -78,11 +78,15 @@ export async function POST(req: NextRequest) {
   if (parsed.data.quoteId) {
     const q = toPlain<{
       id: string;
+      owner_token: string;
       status: string;
       expires_at: string;
       rate_snapshot_id: string;
       payload_json: string;
     }>(db.prepare("SELECT * FROM quotes WHERE id = ?").get(parsed.data.quoteId));
+    if (q && q.owner_token !== owner) {
+      return NextResponse.json({ code: "FORBIDDEN" }, { status: 403 });
+    }
     if (!q || q.status !== "active" || new Date(q.expires_at).getTime() <= Date.now()) {
       return NextResponse.json(
         {
@@ -210,7 +214,7 @@ export async function POST(req: NextRequest) {
     { status: 201 }
   );
   if (setCookie) {
-    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
 }

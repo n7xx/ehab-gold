@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createBookingAtomic } from "@/lib/store-service";
 import { getDb, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
+import { stripSecrets } from "@/lib/security";
 
 const BookingSchema = z.object({
   branchId: z.string().default("seyouf"),
@@ -14,7 +15,6 @@ const BookingSchema = z.object({
   attendees: z.number().int().min(1).max(8).default(1),
   notes: z.string().max(400).optional(),
   items: z.array(z.object({ productId: z.string(), variantId: z.string().optional(), unitId: z.string().optional(), titleAr: z.string().optional() })).optional(),
-  depositMinor: z.number().int().min(0).optional(),
 });
 
 export async function GET() {
@@ -32,7 +32,7 @@ export async function GET() {
          ORDER BY b.created_at DESC`
       )
       .all(owner || "", user?.id ?? "__none__")
-  ).map((b) => ({ ...b, items: JSON.parse(String(b.items_json || "[]")) }));
+  ).map((b) => ({ ...stripSecrets(b), items: JSON.parse(String(b.items_json || "[]")) }));
   return NextResponse.json({ bookings: list });
 }
 
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
   }
   const res = NextResponse.json(resData, { status: 201 });
   if (setCookie) {
-    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
 }

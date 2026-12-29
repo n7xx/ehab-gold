@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -263,11 +264,11 @@ export function ProductDetailClient({
             }}
             onClick={() => setZoomed(true)}
           >
-            <img
+            <Image
               src={activeImg}
               alt={isAr ? product.nameAr : product.nameEn}
               style={{ width: "100%", height: "100%", objectFit: "cover" }}
-            />
+             width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
             <button
               type="button"
               className="float-icon-btn"
@@ -300,7 +301,7 @@ export function ProductDetailClient({
                     background: "none",
                   }}
                 >
-                  <img src={g} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <Image src={g} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
                 </button>
               ))}
             </div>
@@ -660,7 +661,7 @@ export function ProductDetailClient({
       {zoomed && (
         <div className="modal-backdrop" onClick={() => setZoomed(false)}>
           <div className="modal-card" style={{ maxWidth: 760, padding: 12 }} onClick={(e) => e.stopPropagation()}>
-            <img src={activeImg} alt={isAr ? product.nameAr : product.nameEn} style={{ width: "100%", borderRadius: 2 }} />
+            <Image src={activeImg} alt={isAr ? product.nameAr : product.nameEn} style={{ width: "100%", borderRadius: 2 }}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
             <div className="flex justify-between items-center mt-2">
               <span className="text-xs text-muted">{isAr ? product.nameAr : product.nameEn}</span>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => setZoomed(false)}>

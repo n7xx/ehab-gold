@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, nowIso, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
+import { stripSecrets } from "@/lib/security";
 import { rescheduleBookingAtomic } from "@/lib/store-service";
 
 export async function GET(
@@ -28,7 +29,7 @@ export async function GET(
     (user && (user.id === b.user_id || ["admin", "sales"].includes(user.role)));
   if (!allowed) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403 });
 
-  return NextResponse.json({ ...b, items: JSON.parse(String(b.items_json || "[]")) });
+  return NextResponse.json({ ...stripSecrets(b), items: JSON.parse(String(b.items_json || "[]")) });
 }
 
 export async function PATCH(

@@ -38,7 +38,22 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
     setSets(s.sets ?? []);
   };
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      fetch("/api/v1/auth/me").then((r) => r.json()),
+      fetch("/api/v1/orders").then((r) => r.json()),
+      fetch("/api/v1/bookings").then((r) => r.json()),
+      fetch("/api/v1/bridal/sets").then((r) => r.json()),
+    ]).then(([me, o, b, s]) => {
+      if (cancelled) return;
+      setUser(me.user ?? null);
+      setOrders(o.orders ?? []);
+      setBookings(b.bookings ?? []);
+      setSets(s.sets ?? []);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const isAr = locale === "ar";
   const base = `/${mCode}/${locale}`;

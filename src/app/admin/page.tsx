@@ -19,7 +19,7 @@ import {
 import { BrandEmblem } from "@/components/BrandEmblem";
 import { formatGrams, formatMarketTime, formatMoney } from "@/lib/format";
 
-type Tab = "overview" | "prices" | "bookings" | "orders" | "inventory" | "audit";
+type Tab = "overview" | "prices" | "bookings" | "orders" | "products" | "inventory" | "audit";
 
 export default function AdminPage() {
   const [data, setData] = useState<Record<string, unknown> | null>(null);
@@ -33,7 +33,9 @@ export default function AdminPage() {
   const [msg, setMsg] = useState<string | null>(null);
 
   // Price proposal
-  const [new21Rate, setNew21Rate] = useState("4100");
+  const [products, setProducts] = useState<Array<Record<string, unknown>>>([]);
+  const [prodForm, setProdForm] = useState({ nameAr: "", nameEn: "", categorySlug: "rings", karat: 21, weightGrams: 5, workmanshipEgpPerGram: 250, imageUrl: "/images/ring-solitaire.jpg", quantity: 1 });
+  const [new21Rate, setNew21Rate] = useState("5590");
   const [reason, setReason] = useState("تحديث تجريبي لاختبار ثبات الفواتير السابقة");
 
   const load = async () => {
@@ -50,7 +52,17 @@ export default function AdminPage() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/v1/admin/overview", { cache: "no-store" })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.status === 401 || res.status === 403) { setUnauth(true); setData(null); return; }
+        if (res.ok) { setUnauth(false); setData(await res.json()); }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,6 +134,46 @@ export default function AdminPage() {
     }
   };
 
+  const loadProducts = async () => {
+    const res = await fetch("/api/v1/admin/products", { cache: "no-store" });
+    if (res.ok) setProducts((await res.json()).products ?? []);
+  };
+
+  const createProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg(null); setErr(null);
+    const res = await fetch("/api/v1/admin/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(prodForm),
+    });
+    const j = await res.json();
+    if (!res.ok) setErr(j.code || "تعذر إنشاء المنتج");
+    else { setMsg(`تم إنشاء المنتج ${j.slug} وإضافته للمخزون.`); loadProducts(); load(); }
+  };
+
+  const patchProduct = async (productId: string, patch: Record<string, unknown>) => {
+    const res = await fetch("/api/v1/admin/products", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, ...patch }),
+    });
+    if (res.ok) { setMsg("تم تحديث المنتج."); loadProducts(); }
+    else setErr("تعذر تحديث المنتج.");
+  };
+
+  const changeOrderStatus = async (orderId: string, status: string) => {
+    setMsg(null); setErr(null);
+    const res = await fetch("/api/v1/admin/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId, status }),
+    });
+    const j = await res.json();
+    if (!res.ok) setErr(j.messageAr || "تعذر تغيير حالة الطلب.");
+    else { setMsg(`تم نقل الطلب إلى ${status}.`); load(); }
+  };
+
   const resetDemo = async () => {
     if (!confirm("هل تريد إعادة ضبط بيانات العرض التجريبية (120 تصميمًا)؟")) return;
     const res = await fetch("/api/v1/admin/reset", { method: "POST" });
@@ -143,12 +195,12 @@ export default function AdminPage() {
           {err && <div className="callout callout-error text-sm mb-3">{err}</div>}
           <form onSubmit={login} className="flex-col gap-3">
             <div className="field">
-              <label className="field-label">البريد الإلكتروني</label>
-              <input className="input" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <label className="field-label" htmlFor="admin-email">البريد الإلكتروني</label>
+              <input id="admin-email" className="input" dir="ltr" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             </div>
             <div className="field">
-              <label className="field-label">كلمة المرور (من data/demo-credentials.txt)</label>
-              <input className="input" dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <label className="field-label" htmlFor="admin-password">كلمة المرور</label>
+              <input id="admin-password" className="input" dir="ltr" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
             <button type="submit" className="btn btn-dark btn-lg">دخول إلى لوحة الإدارة</button>
           </form>
@@ -189,6 +241,7 @@ export default function AdminPage() {
         <button type="button" className={`admin-nav-link ${tab === "prices" ? "active" : ""}`} style={{ background: "none", border: "none", cursor: "pointer", textAlign: "start" }} onClick={() => setTab("prices")}><TrendingUp size={16} /> التسعير والاعتماد</button>
         <button type="button" className={`admin-nav-link ${tab === "bookings" ? "active" : ""}`} style={{ background: "none", border: "none", cursor: "pointer", textAlign: "start" }} onClick={() => setTab("bookings")}><Calendar size={16} /> الحجوزات وPOS</button>
         <button type="button" className={`admin-nav-link ${tab === "orders" ? "active" : ""}`} style={{ background: "none", border: "none", cursor: "pointer", textAlign: "start" }} onClick={() => setTab("orders")}><Package size={16} /> الطلبات والمدفوعات</button>
+        <button type="button" className={`admin-nav-link ${tab === "products" ? "active" : ""}`} style={{ background: "none", border: "none", cursor: "pointer", textAlign: "start" }} onClick={() => { setTab("products"); loadProducts(); }}><Package size={16} /> المنتجات</button>
         <button type="button" className={`admin-nav-link ${tab === "inventory" ? "active" : ""}`} style={{ background: "none", border: "none", cursor: "pointer", textAlign: "start" }} onClick={() => setTab("inventory")}><Boxes size={16} /> المخزون والوحدات</button>
         <button type="button" className={`admin-nav-link ${tab === "audit" ? "active" : ""}`} style={{ background: "none", border: "none", cursor: "pointer", textAlign: "start" }} onClick={() => setTab("audit")}><FileText size={16} /> سجل التدقيق والصحة</button>
 
@@ -302,7 +355,7 @@ export default function AdminPage() {
             <h2 style={{ fontSize: "1.2rem", marginBottom: 12 }}>الطلبات والمدفوعات والفواتير الثابتة</h2>
             <div className="data-table-wrap">
               <table className="data-table">
-                <thead><tr><th>الطلب</th><th>القناة</th><th>العميل</th><th>حالة الدفع</th><th>الإجمالي</th><th>العربون المطبق</th><th>الفاتورة</th></tr></thead>
+                <thead><tr><th>الطلب</th><th>القناة</th><th>العميل</th><th>حالة الدفع</th><th>الإجمالي</th><th>العربون المطبق</th><th>الفاتورة</th><th>حالة الطلب</th></tr></thead>
                 <tbody>
                   {recentOrders.map((o) => (
                     <tr key={String(o.id)}>
@@ -313,6 +366,52 @@ export default function AdminPage() {
                       <td className="tabular font-bold">{formatMoney(Number(o.total_minor), "ar")}</td>
                       <td className="tabular">{formatMoney(Number(o.deposit_applied_minor), "ar")}</td>
                       <td className="tabular text-xs">{String(o.invoice_number ?? "—")}</td>
+                      <td>
+                        <select className="input" style={{ width: 150 }} value={String(o.status)} onChange={(e) => changeOrderStatus(String(o.id), e.target.value)} aria-label="حالة الطلب">
+                          {["awaiting_payment", "confirmed", "preparing", "ready_for_pickup", "shipped", "delivered", "cancelled"].map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === "products" && (
+          <div className="panel">
+            <h2 style={{ fontSize: "1.2rem", marginBottom: 12 }}>إدارة المنتجات والمخزون</h2>
+            <form onSubmit={createProduct} className="flex gap-3 flex-wrap items-end mb-5">
+              <div className="field"><label className="field-label" htmlFor="prod-name-ar">الاسم بالعربي</label><input id="prod-name-ar" className="input" value={prodForm.nameAr} onChange={(e) => setProdForm({ ...prodForm, nameAr: e.target.value })} required /></div>
+              <div className="field"><label className="field-label" htmlFor="prod-name-en">Name (EN)</label><input id="prod-name-en" className="input" dir="ltr" value={prodForm.nameEn} onChange={(e) => setProdForm({ ...prodForm, nameEn: e.target.value })} required /></div>
+              <div className="field"><label className="field-label" htmlFor="prod-cat">الفئة</label><input id="prod-cat" className="input" dir="ltr" value={prodForm.categorySlug} onChange={(e) => setProdForm({ ...prodForm, categorySlug: e.target.value })} required /></div>
+              <div className="field"><label className="field-label" htmlFor="prod-karat">العيار</label><select id="prod-karat" className="input" value={prodForm.karat} onChange={(e) => setProdForm({ ...prodForm, karat: Number(e.target.value) })}>{[14, 18, 21, 22, 24].map((k) => <option key={k} value={k}>{k}K</option>)}</select></div>
+              <div className="field"><label className="field-label" htmlFor="prod-weight">الوزن (جرام)</label><input id="prod-weight" className="input tabular" type="number" step="0.001" min="0.1" value={prodForm.weightGrams} onChange={(e) => setProdForm({ ...prodForm, weightGrams: Number(e.target.value) })} required /></div>
+              <div className="field"><label className="field-label" htmlFor="prod-work">المصنعية/جرام (ج.م)</label><input id="prod-work" className="input tabular" type="number" min="0" value={prodForm.workmanshipEgpPerGram} onChange={(e) => setProdForm({ ...prodForm, workmanshipEgpPerGram: Number(e.target.value) })} required /></div>
+              <div className="field"><label className="field-label" htmlFor="prod-qty">الكمية</label><input id="prod-qty" className="input tabular" type="number" min="1" value={prodForm.quantity} onChange={(e) => setProdForm({ ...prodForm, quantity: Number(e.target.value) })} required /></div>
+              <div className="field" style={{ flex: 1, minWidth: 220 }}><label className="field-label" htmlFor="prod-img">رابط الصورة</label><input id="prod-img" className="input" dir="ltr" value={prodForm.imageUrl} onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })} required /></div>
+              <button type="submit" className="btn btn-dark btn-sm">إضافة منتج</button>
+            </form>
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead><tr><th>المنتج</th><th>الفئة</th><th>العيار</th><th>متاح</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+                <tbody>
+                  {products.map((pr) => (
+                    <tr key={String(pr.id)}>
+                      <td>{String(pr.name_ar)}<div className="text-xs text-muted" dir="ltr">{String(pr.slug)}</div></td>
+                      <td>{String(pr.category_slug)}</td>
+                      <td>{String(pr.karat)}K</td>
+                      <td className="tabular">{String(pr.available_units)}</td>
+                      <td><span className={`badge ${pr.status === "active" ? "badge-emerald" : "badge-neutral"}`}>{String(pr.status)}</span></td>
+                      <td>
+                        <div className="flex gap-2">
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => patchProduct(String(pr.id), { status: pr.status === "active" ? "archived" : "active" })}>{pr.status === "active" ? "أرشفة" : "تفعيل"}</button>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => patchProduct(String(pr.id), { featured: !pr.featured })}>{pr.featured ? "إلغاء التمييز" : "تمييز"}</button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -406,3 +406,125 @@ CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_slug);
 CREATE INDEX IF NOT EXISTS idx_units_variant_status ON inventory_units(variant_id, status);
 CREATE INDEX IF NOT EXISTS idx_bookings_slot ON bookings(branch_id, slot_date, slot_time, status);
 CREATE INDEX IF NOT EXISTS idx_orders_owner ON orders(owner_token);
+
+-- Tables present in the SQLite runtime that were missing from this schema.
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value_json JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS carts (
+  id TEXT PRIMARY KEY,
+  owner_token TEXT NOT NULL UNIQUE,
+  market_code TEXT NOT NULL DEFAULT 'eg',
+  coupon_code TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS cart_lines (
+  id TEXT PRIMARY KEY,
+  cart_id TEXT NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id),
+  variant_id TEXT NOT NULL REFERENCES variants(id),
+  unit_id TEXT,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+  options_json JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS wishlists (
+  id TEXT PRIMARY KEY,
+  owner_token TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS wishlist_items (
+  id TEXT PRIMARY KEY,
+  wishlist_id TEXT NOT NULL REFERENCES wishlists(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id),
+  variant_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (wishlist_id, product_id)
+);
+CREATE TABLE IF NOT EXISTS share_votes (
+  id TEXT PRIMARY KEY,
+  share_token TEXT NOT NULL REFERENCES share_tokens(token) ON DELETE CASCADE,
+  item_id TEXT NOT NULL,
+  voter_name TEXT NOT NULL,
+  vote TEXT NOT NULL,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS transfers (
+  id TEXT PRIMARY KEY,
+  unit_id TEXT NOT NULL REFERENCES inventory_units(id),
+  from_branch_id TEXT NOT NULL,
+  to_branch_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'requested',
+  weight_out_micro BIGINT,
+  weight_in_micro BIGINT,
+  notes TEXT,
+  requested_by TEXT,
+  approved_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS service_requests (
+  id TEXT PRIMARY KEY,
+  request_number TEXT UNIQUE NOT NULL,
+  request_type TEXT NOT NULL,
+  owner_token TEXT,
+  contact_name TEXT NOT NULL,
+  contact_phone TEXT NOT NULL,
+  payload_json JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'received',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS price_alerts (
+  id TEXT PRIMARY KEY,
+  contact TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'whatsapp',
+  karat INTEGER NOT NULL CHECK (karat IN (14,18,21,22,24)),
+  direction TEXT NOT NULL,
+  threshold_minor BIGINT NOT NULL CHECK (threshold_minor > 0),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS stock_alerts (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id),
+  variant_id TEXT,
+  contact TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS learn_articles (
+  slug TEXT PRIMARY KEY,
+  title_ar TEXT NOT NULL,
+  title_en TEXT NOT NULL,
+  excerpt_ar TEXT NOT NULL,
+  excerpt_en TEXT NOT NULL,
+  body_ar TEXT NOT NULL,
+  body_en TEXT NOT NULL,
+  author TEXT NOT NULL,
+  reviewed_at TIMESTAMPTZ NOT NULL,
+  category_tag TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS policy_versions (
+  slug TEXT PRIMARY KEY,
+  version TEXT NOT NULL,
+  effective_date DATE NOT NULL,
+  title_ar TEXT NOT NULL,
+  title_en TEXT NOT NULL,
+  body_ar TEXT NOT NULL,
+  body_en TEXT NOT NULL
+);
+
+-- Exactly one active gold rate per market.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_rate
+  ON rate_snapshots(market_code) WHERE is_active;
+CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_bookings_owner ON bookings(owner_token);
+CREATE INDEX IF NOT EXISTS idx_holds_expiry ON holds(status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cart_lines_cart ON cart_lines(cart_id);

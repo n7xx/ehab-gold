@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, toPlain } from "@/lib/db";
-import { createSession, SESSION_COOKIE, verifyPassword } from "@/lib/auth";
+import { createSession, hashPassword, SESSION_COOKIE, verifyPassword } from "@/lib/auth";
+import { assertSameOrigin, clientIp, rateLimit } from "@/lib/security";
 
 const LoginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(4),
 });
 
+const DUMMY_HASH = hashPassword("dummy-password-for-timing");
+
 export async function POST(req: NextRequest) {
+  if (!assertSameOrigin(req)) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403 });
+  const limit = rateLimit(`login:${clientIp(req)}`, 10, 15 * 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json({ code: "RATE_LIMITED", messageAr: "محاولات دخول كتيرة. استنى شوية وحاول تاني." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
+  }
   const body = await req.json().catch(() => null);
   const parsed = LoginSchema.safeParse(body);
   if (!parsed.success) {
@@ -16,9 +24,10 @@ export async function POST(req: NextRequest) {
   }
   const db = getDb();
   const user = toPlain<{ id: string; email: string; full_name: string; password_hash: string; role: string }>(
-    db.prepare("SELECT id, email, full_name, password_hash, role FROM users WHERE LOWER(email) = LOWER(?)").get(parsed.data.email)
+    db.prepare("SELECT id, email, full_name, password_hash, role FROM users WHERE LOWER(email) = LOWER(?)").get(parsed.data.email.trim().toLowerCase())
   );
-  if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
+  const passwordOk = verifyPassword(parsed.data.password, user?.password_hash ?? DUMMY_HASH);
+  if (!user || !passwordOk) {
     return NextResponse.json({ code: "INVALID_CREDENTIALS", messageAr: "بيانات الدخول غير صحيحة.", messageEn: "Invalid credentials." }, { status: 401 });
   }
   const sess = createSession(user.id, req.headers.get("user-agent") ?? undefined);
@@ -29,6 +38,7 @@ export async function POST(req: NextRequest) {
   res.cookies.set(SESSION_COOKIE, sess.id, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 7 * 86400,
   });

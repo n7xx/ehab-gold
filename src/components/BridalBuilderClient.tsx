@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -356,11 +357,11 @@ export function BridalBuilderClient({
                   style={{ padding: 16, borderColor: pinned ? "var(--gold-dark)" : "var(--border)" }}
                 >
                   <div className="flex items-center gap-4" style={{ minWidth: 240, flex: 1 }}>
-                    <img
+                    <Image
                       src={it.imageUrl}
                       alt={isAr ? it.nameAr : it.nameEn}
                       style={{ width: 84, height: 100, objectFit: "cover", borderRadius: 2, background: "var(--ivory-deep)" }}
-                    />
+                     width={84} height={100} />
                     <div>
                       <span className="text-xs text-muted">
                         {isAr ? CAT_LABELS[it.categorySlug as BridalCat]?.[0] ?? it.categorySlug : it.categorySlug} • {it.karat}K
@@ -505,7 +506,7 @@ export function BridalBuilderClient({
                 return (
                   <div key={cand.id} className="panel flex items-center justify-between gap-3 flex-wrap" style={{ padding: 12 }}>
                     <div className="flex items-center gap-3">
-                      <img src={cand.imageUrl} alt="" style={{ width: 58, height: 70, objectFit: "cover", borderRadius: 2 }} />
+                      <Image src={cand.imageUrl} alt="" style={{ width: 58, height: 70, objectFit: "cover", borderRadius: 2 }}  width={58} height={70} />
                       <div>
                         <div className="font-semibold text-sm">{isAr ? cand.nameAr : cand.nameEn}</div>
                         <div className="text-xs tabular">

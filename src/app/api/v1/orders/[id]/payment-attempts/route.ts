@@ -3,10 +3,10 @@ import { z } from "zod";
 import { getDb, newId, nowIso, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { processPaymentWebhook } from "@/lib/store-service";
+import { paymentSimulatorAllowed } from "@/lib/security";
 
 const AttemptSchema = z.object({
   idempotencyKey: z.string().min(6).max(100),
-  provider: z.string().default("simulator"),
   outcome: z.enum(["success", "pending", "fail", "cancel", "duplicate_webhook", "timeout"]).default("success"),
 });
 
@@ -19,6 +19,17 @@ export async function POST(
   const parsed = AttemptSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ code: "VALIDATION_ERROR", details: parsed.error.flatten() }, { status: 422 });
+  }
+
+  if (!paymentSimulatorAllowed()) {
+    return NextResponse.json(
+      {
+        code: "PAYMENT_NOT_CONFIGURED",
+        messageAr: "الدفع الإلكتروني غير مفعّل حاليًا. تواصل مع الفرع لإتمام الدفع.",
+        messageEn: "Online payment is not configured yet. Contact the branch to complete payment.",
+      },
+      { status: 503 }
+    );
   }
 
   const db = getDb();
@@ -80,7 +91,7 @@ export async function POST(
   db.prepare(
     `INSERT INTO payment_attempts (id, order_id, idempotency_key, provider, amount_minor, currency, status, provider_reference, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
-  ).run(attemptId, order.id, parsed.data.idempotencyKey, parsed.data.provider, order.remaining_due_minor, order.currency, providerRef, now, now);
+  ).run(attemptId, order.id, parsed.data.idempotencyKey, "simulator", order.remaining_due_minor, order.currency, providerRef, now, now);
 
   // Local Payment Simulator Outcomes (Real payments disabled in Demo Mode!)
   if (parsed.data.outcome === "success" || parsed.data.outcome === "duplicate_webhook") {
