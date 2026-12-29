@@ -27,7 +27,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState<Tab>("overview");
 
   // Login
-  const [email, setEmail] = useState("admin@ehabgold.demo");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);

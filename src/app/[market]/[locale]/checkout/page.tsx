@@ -198,6 +198,24 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
     }
   };
 
+
+  const payWithPaymobSandbox = async () => {
+    if (!createdOrder) return;
+    setBusy(true); setErrorMsg(null);
+    try {
+      const res = await fetch("/api/payments/paymob/intention", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: createdOrder.orderId, idempotencyKey: `paymob_${createdOrder.orderId}_${Date.now()}`, market: "eg", locale }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.checkoutUrl) {
+        setErrorMsg(isAr ? "Paymob Sandbox غير مهيأ بعد ببيانات اختبار المالك. وضع تجريبي — لن يتم خصم أي أموال حقيقية." : "Paymob Sandbox is not configured with owner test credentials yet. Test mode, no real money will be charged.");
+        return;
+      }
+      window.location.href = json.checkoutUrl;
+    } finally { setBusy(false); }
+  };
+
   const executeSimulatedPayment = async () => {
     if (!createdOrder) return;
     setBusy(true);
@@ -397,6 +415,10 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 <h2 style={{ fontSize: "1.2rem", margin: 0 }}>
                   {isAr ? `الطلب ${createdOrder.orderNumber}` : `Order ${createdOrder.orderNumber}`}
                 </h2>
+                <button type="button" className="btn btn-dark btn-lg" disabled={busy} onClick={payWithPaymobSandbox}>
+                  <CreditCard size={18} />
+                  {isAr ? "الدفع عبر Paymob Sandbox — وضع تجريبي، لن يتم خصم أي أموال حقيقية" : "Pay with Paymob Sandbox (test mode)"}
+                </button>
                 <div className="field">
                   <label className="field-label">{isAr ? "اختر سيناريو المحاكاة للاختبار:" : "Choose simulator outcome:"}</label>
                   <select className="select" value={simOutcome} onChange={(e) => setSimOutcome(e.target.value as typeof simOutcome)}>

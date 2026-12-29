@@ -1,0 +1,81 @@
+# Paymob Sandbox Testing
+
+## Automated tests (no account, no network)
+
+```bash
+npx tsx --test tests/paymob.test.ts
+```
+
+Covered:
+
+- HMAC payload field order and boolean rendering (`true`/`false`), and the
+  resulting HMAC-SHA512 hex digest.
+- HMAC rejection: wrong signature, tampered amount, missing `hmac`, wrong
+  secret.
+- Config guards: `PAYMOB_MODE=live` refused, `PAYMENTS_LIVE_ENABLED=true`
+  refused, live-looking keys refused, missing env names reported.
+- Intention request shape with a fake fetch: `Authorization: Token ...`,
+  amount in piasters, `payment_methods` from integration IDs,
+  `notification_url` / `redirection_url`, and the Unified Checkout URL.
+- Webhook against a throwaway SQLite DB: wrong amount (valid HMAC) changes
+  neither order nor attempt; forged HMAC returns 401; correct signed success
+  captures once; exact replay is a duplicate with a single `payment_events`
+  row and an unchanged invoice number.
+
+Result on 2026-12-29: 5/5 passing. `npx tsc --noEmit` also passes.
+
+Note: the repo `npm test` script runs only `tests/acceptance.test.ts`; run
+the Paymob file explicitly as above (changing `package.json` was out of
+scope for this task).
+
+## Manual Sandbox test (needs owner test credentials)
+
+Prerequisites, all from the owner's Paymob **test** dashboard:
+
+1. Test Secret Key, Public Key, HMAC secret.
+2. At least one test integration ID (card and/or wallet).
+3. A public HTTPS `APP_URL` (deployed preview or a tunnel to the dev
+   server). Paymob cannot POST the webhook to `localhost`; without this the
+   checkout can succeed while the order stays `pending`.
+
+Steps:
+
+1. Set the env vars from `.env.example` (`PAYMOB_MODE=test`,
+   `PAYMENTS_LIVE_ENABLED=false`). Restart the app.
+2. Create a real order through the normal store flow (or use an existing
+   unpaid order you own) and note its `orderId` and `remaining_due_minor`.
+3. `POST /api/payments/paymob/intention` from the same browser session with
+   `{ "orderId": "...", "idempotencyKey": "manual-test-1" }`. Expect
+   `sandbox: true`, the Arabic test-mode message, and a `checkoutUrl` on
+   `accept.paymob.com/unifiedcheckout/`.
+4. Open `checkoutUrl` and pay with Paymob's documented test card/wallet for
+   the test integration (use only test instruments from the Paymob
+   dashboard/docs; never a real card in test mode). Complete any test OTP
+   on Paymob's page only.
+5. Expect redirect to `/{market}/{locale}/payment/processing?orderId=...`
+   showing the badge "وضع تجريبي — لن يتم خصم أي أموال حقيقية", then an
+   automatic move to `success` **only after** the webhook lands.
+6. Verify in the DB: `payment_attempts.provider='paymob'`,
+   `status='captured'`, `provider_reference` = Paymob order id;
+   `payment_events` has one `paymob_txn_<id>` row;
+   `orders.payment_status='captured'`, `status='confirmed'`, invoice set.
+7. Negative checks:
+   - Re-POST the same webhook payload (or wait for a Paymob retry): response
+     `duplicate: true`, no second invoice/event.
+   - Open `/eg/ar/payment/success?orderId=<unpaid order>` directly: must
+     show processing, not success.
+   - Decline the test payment: order `payment_status='failed'`, page shows
+     the failed state, no capture.
+   - Set `PAYMOB_MODE=live` temporarily: intention endpoint must refuse
+     (`503 PAYMOB_LIVE_REFUSED`). Restore `test` afterwards.
+
+## What has NOT been tested
+
+- No live or Sandbox transaction against Paymob's servers has been executed:
+  owner test credentials and a public HTTPS callback URL were not available.
+- Wallet/kiosk/BNPL methods, refunds, voids, and instalments beyond the
+  webhook mapping documented in `PAYMOB_INTEGRATION.md`.
+- Billing-data edge cases: orders without a shipping address send `NA`
+  placeholders for street/building/floor/apartment/city/state. If Paymob
+  test mode rejects them with HTTP 400, collect real billing fields at
+  checkout before retrying; the phone number always comes from the order.

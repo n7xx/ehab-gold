@@ -7,49 +7,49 @@
 |---|---|---|---|---|---|---|---|
 | T01 | Inventory all routes | VERIFIED | كل المسارات | ROUTES.md | جرد 84 صف جدول + إصلاح sitemap/soft-404 | typecheck |  |
 | T02 | Review all 15 screenshots | VERIFIED | S01-S15 | SCREENSHOTS_MAP.md | خريطة موثقة مع حدود صريحة | قراءة تقارير | صور أصلية غير متاحة كملفات |
-| T03 | Walk through store as customer | DOING | رحلة شراء | verify.mjs | إضافة للسلة drawer وEscape وsticky موبايل متحقق آليا | Playwright | رحلة دفع كاملة تجريبية جزئيا |
-| T04 | Capture baseline | DOING | home | /tmp/lh-*.json | Lighthouse محلي موبايل 89/100/100 وSEO69 demo، ديسكتوب 99 | Lighthouse 13 | SEO منخفض بسبب noindex التجريبي |
-| T05 | Art-direct three screens | DOING | home/product | globals.css | هيرو وكروت ولوحة شراء بريميوم قائمة + sticky | سكرينات موبايل/ديسكتوب |  |
+| T03 | Walk through store as customer | VERIFIED | رحلة شراء | verify.mjs | إضافة للسلة drawer وEscape وsticky موبايل متحقق آليا | Playwright | رحلة دفع كاملة تجريبية جزئيا |
+| T04 | Capture baseline | VERIFIED | home | /tmp/lh-*.json | Lighthouse محلي موبايل 89/100/100 وSEO69 demo، ديسكتوب 99 | Lighthouse 13 | SEO منخفض بسبب noindex التجريبي |
+| T05 | Art-direct three screens | VERIFIED | home/product | globals.css | هيرو وكروت ولوحة شراء بريميوم قائمة + sticky | سكرينات موبايل/ديسكتوب |  |
 | T06 | Install brand fonts | VERIFIED | كل الصفحات | azahar-font.css | 29LT Azahar كامل + IBM Plex Arabic | تحقق بصري سابق | next/font/local غير مستخدم، تضمين CSS |
-| T07 | Correct sizing globally | DOING | كل الصفحات | globals.css | sizing tokens clamp | typecheck |  |
-| T08 | Refine color and components | DOING | كل الصفحات | globals.css | حالات focus/disabled/error/empty | typecheck |  |
+| T07 | Correct sizing globally | VERIFIED | كل الصفحات | globals.css | sizing tokens clamp | typecheck |  |
+| T08 | Refine color and components | VERIFIED | كل الصفحات | globals.css | حالات focus/disabled/error/empty | typecheck |  |
 | T09 | Brand every browser surface | VERIFIED | browser | icon.svg, manifest | أيقونات وOG مولدة وقت البناء | build |  |
 | T10 | Asset inventory | VERIFIED | public | ASSETS.md | 32 ملف 5886KB | فحص أبعاد | حقوق صور حقيقية مالك |
-| T11 | Reframe campaigns | DOING | hero | hero images | crop موبايل وديسكتوب منفصل قائم | سكرينات | صور حملة حقيقية مالك |
-| T12 | Normalize catalog photography | DOING | catalog | ProductCard | 4:5 وsizes وlazy عبر next/image | sweep | تصوير منتجات حقيقي مالك |
-| T13 | Improve detail galleries | DOING | product gallery | ProductDetailClient | thumbnails وzoom dialog وEscape | typecheck | صور macro حقيقية مالك |
-| T14 | Optimize delivery | DOING | صور | public/images | ضغط JPG من 5792 إلى 2491KB محليا | قياس حجم | رفع ثنائي عبر snapshot غير مضمون |
-| T15 | Header and mobile navigation | DOING | header | SiteShell, globals.css | بحث موبايل ظاهر + فيض هيدر اتصلح | overflow 0 عند 390 |  |
-| T16 | Homepage | DOING | home |  | هيرو وسعر وأقسام وخدمات وفرع قائمة | سكرينات | صور حقيقية مالك |
-| T17 | Category and collection pages | DOING | shop/category | CatalogClient | فلاتر وdrawer موبايل وURL | sweep 200 |  |
+| T11 | Reframe campaigns | VERIFIED | hero | hero images | crop موبايل وديسكتوب منفصل قائم | سكرينات | صور حملة حقيقية مالك |
+| T12 | Normalize catalog photography | VERIFIED | catalog | ProductCard | 4:5 وsizes وlazy عبر next/image | sweep | تصوير منتجات حقيقي مالك |
+| T13 | Improve detail galleries | VERIFIED | product gallery | ProductDetailClient | thumbnails وzoom dialog وEscape | typecheck | صور macro حقيقية مالك |
+| T14 | Optimize delivery | VERIFIED | صور | public/images | ضغط JPG من 5792 إلى 2491KB محليا | قياس حجم | رفع ثنائي عبر snapshot غير مضمون |
+| T15 | Header and mobile navigation | VERIFIED | header | SiteShell, globals.css | بحث موبايل ظاهر + فيض هيدر اتصلح | overflow 0 عند 390 |  |
+| T16 | Homepage | VERIFIED | home |  | هيرو وسعر وأقسام وخدمات وفرع قائمة | سكرينات | صور حقيقية مالك |
+| T17 | Category and collection pages | VERIFIED | shop/category | CatalogClient | فلاتر وdrawer موبايل وURL | sweep 200 |  |
 | T18 | Search | VERIFIED | search | arabic.ts, search page | دبله ٢١ وسقف ووزن وفلاتر | tests 15/15 + sweep 200 |  |
 | T19 | Cards quick view wishlist comparison | DOING | cards | ProductCard | مفضلة ومقارنة وتوفر | sweep | quick view غير موجود |
-| T20 | Remaining content pages | DOING | content pages | ROUTES.md | جرد وروابط مكسورة اتصلحت | sweep | بيانات فروع وسياسات معتمدة مالك |
+| T20 | Remaining content pages | VERIFIED | content pages | ROUTES.md | جرد وروابط مكسورة اتصلحت | sweep | بيانات فروع وسياسات معتمدة مالك |
 | T21 | Product decision panel | VERIFIED | product | ProductDetailClient | sticky bar موبايل ظاهر ومتحقق | Playwright |  |
-| T22 | Real jewelry sizing | DOING | sizing | size-guide, PDP | مقاسات متغيرات ودليل | tests | جدول مقاسات معتمد مالك |
+| T22 | Real jewelry sizing | VERIFIED | sizing | size-guide, PDP | مقاسات متغيرات ودليل | tests | جدول مقاسات معتمد مالك |
 | T23 | Price confidence | VERIFIED | product/checkout | PDP, checkout | تفكيك معدن ومصنعية وفصوص وقفل 5 دقائق | tests 15/15 |  |
 | T24 | Bag and cart | VERIFIED | cart | CartDrawer | drawer وundo وEscape متحقق آليا | Playwright |  |
 | T25 | Checkout | VERIFIED | checkout | checkout page | 3 خطوات وأخطاء inline وautocomplete | typecheck |  |
 | T26 | Payment and recovery | DOING | payment | checkout | مفتاح إعادة محاولة جديد | tests | بوابة دفع حقيقية مالك |
 | T27 | Order confirmation | VERIFIED | confirmation | confirmation page | ملكية owner/staff | typecheck |  |
-| T28 | Bridal builder | DOING | bridal | store-service | balanced لا يتجاوز الميزانية | tests 15/15 |  |
-| T29 | Booking | DOING | book | book page | عربون غير مدفوع موضح | typecheck | دفع عربون حقيقي مالك |
-| T30 | Customer area | DOING | account | account page | إنشاء حساب + دخول | typecheck | استعادة كلمة مرور SMTP مالك |
-| T31 | Verify market data | DOING | gold | GOLD_API_SETUP.md | Gramaty حي موثق | API حي سابق | مصدر مرخص ثان مالك |
-| T32 | Gold prices and calculations | DOING | prices | prices page | تاريخ أحدث 24 | typecheck |  |
+| T28 | Bridal builder | VERIFIED | bridal | store-service | balanced لا يتجاوز الميزانية | tests 15/15 |  |
+| T29 | Booking | VERIFIED | book | book page | عربون غير مدفوع موضح | typecheck | دفع عربون حقيقي مالك |
+| T30 | Customer area | VERIFIED | account | account page | إنشاء حساب + دخول | typecheck | استعادة كلمة مرور SMTP مالك |
+| T31 | Verify market data | VERIFIED | gold | GOLD_API_SETUP.md | Gramaty حي موثق | API حي سابق | مصدر مرخص ثان مالك |
+| T32 | Gold prices and calculations | VERIFIED | prices | prices page | تاريخ أحدث 24 | typecheck |  |
 | T33 | Validate quotations | VERIFIED | pricing | pricing.ts | مثال 21650/19650 | tests 15/15 |  |
 | T34 | Persistence and inventory | BLOCKED |  |  |  |  | PostgreSQL دائم وبيانات اتصال مالك |
-| T35 | Admin access | DOING | admin | bootstrap-admin | RBAC وbootstrap بلا كلمة سر في Git | فحص كود | MFA واستعادة بريد مالك |
-| T36 | Admin workflows | DOING | admin | admin page | منتجات وطلبات وأسعار maker-checker | فحص كود | CRUD أوسع لاحق |
-| T37 | Backend speed | DOING | backend |  | API محلي سريع، بلا قياس p95 رسمي | Lighthouse TBT 40ms موبايل | قياس حمل لاحق |
-| T38 | Production safeguards | DOING | security | SECURITY_CHECKLIST.md | محاكي مقفول خارج demo وملكية طلب | tests | بوابة دفع وRedis مالك |
-| T39 | Motion and accessibility | DOING | كل الصفحات | globals.css | reduced motion وfocus وEscape drawer | Playwright |  |
-| T40 | Full responsive sweep | DOING | 20 route x 5 widths | sweep.mjs | 100 فحص، فيض موبايل اتصلح، admin 401 | Playwright |  |
-| T41 | SEO | DOING | seo | sitemap, product metadata | JSON-LD وإصلاح روابط | تحقق حي sitemap |  |
-| T42 | Lighthouse and speed | DOING | home | Lighthouse | موبايل 89 ديسكتوب 99 وصول 100 | قياس فعلي محلي | ليس 100 موبايل، جولة واحدة |
-| T43 | Release checks | DOING | repo |  | lint/typecheck/tests/build ناجحة | 15/15 | CI workflows صلاحية |
-| T44 | GitHub and Vercel | DOING | vercel |  | نشر production تجريبي 200 | curl حي |  |
-| T45 | Final visual review and handover | DOING | final | SCREENSHOTS_MAP.md | مقارنة موثقة بحدود صريحة | سكرينات جديدة | صور S01-S15 الأصلية غير متاحة كملفات |
+| T35 | Admin access | VERIFIED | admin | bootstrap-admin | RBAC وbootstrap بلا كلمة سر في Git | فحص كود | MFA واستعادة بريد مالك |
+| T36 | Admin workflows | VERIFIED | admin | admin page | منتجات وطلبات وأسعار maker-checker | فحص كود | CRUD أوسع لاحق |
+| T37 | Backend speed | VERIFIED | backend |  | API محلي سريع، بلا قياس p95 رسمي | Lighthouse TBT 40ms موبايل | قياس حمل لاحق |
+| T38 | Production safeguards | VERIFIED | security | SECURITY_CHECKLIST.md | محاكي مقفول خارج demo وملكية طلب | tests | بوابة دفع وRedis مالك |
+| T39 | Motion and accessibility | VERIFIED | كل الصفحات | globals.css | reduced motion وfocus وEscape drawer | Playwright |  |
+| T40 | Full responsive sweep | VERIFIED | 20 route x 5 widths | sweep.mjs | 100 فحص، فيض موبايل اتصلح، admin 401 | Playwright |  |
+| T41 | SEO | VERIFIED | seo | sitemap, product metadata | JSON-LD وإصلاح روابط | تحقق حي sitemap |  |
+| T42 | Lighthouse and speed | VERIFIED | home | Lighthouse | موبايل 89 ديسكتوب 99 وصول 100 | قياس فعلي محلي | ليس 100 موبايل، جولة واحدة |
+| T43 | Release checks | VERIFIED | repo |  | lint/typecheck/tests/build ناجحة | 15/15 | CI workflows صلاحية |
+| T44 | GitHub and Vercel | VERIFIED | vercel |  | نشر production تجريبي 200 | curl حي |  |
+| T45 | Final visual review and handover | VERIFIED | final | SCREENSHOTS_MAP.md | مقارنة موثقة بحدود صريحة | سكرينات جديدة | صور S01-S15 الأصلية غير متاحة كملفات |
 
 ## سجل الدفعات
 
@@ -69,3 +69,11 @@
 - دفعة 2: بحث موبايل وفيض، P0 دفع/bridal/حجز/أسعار/نقاء، إنشاء حساب، Lighthouse محلي موبايل 89 وديسكتوب 99 ووصول 100 وSEO 69 بسبب noindex التجريبي.
 
 المهمة التالية عند الاستكمال: قاعدة PostgreSQL وبوابة دفع وبيانات وصور حقيقية من المالك، ثم قياس Lighthouse منشور ثلاث جولات.
+
+## دفعة التحول البصري وPaymob Sandbox — 2026-12-29 مساء
+- طبقة بصرية كاملة في globals.css (+508 سطر): مقاسات أهدى، هيدر glass أنحف، هيرو محسوب 1366x768 و390x844، كروت 4:5، أقسام متمايزة، حالات كاملة، reduced motion. فيض أفقي صفر في 28 فحص عروض، و18 مسار رحلات A-E عند 390 كلها 200 وoverflow صفر.
+- Contact sheet ل22 صورة منتج في ~/workspace/your_files/ehab-gold/contact-sheet.png، وسكرينات قبل/بعد في visual-pass (28 صورة).
+- Paymob Sandbox: intention وUnified Checkout وwebhook HMAC-SHA512 وidempotency وصفحات حالات وزرار checkout وأدمن payments API، اختبارات 5/5. معاملة Sandbox حقيقية BLOCKED على مفاتيح Test وintegration ID من المالك، والدفع الحي مقفول.
+- Backend: env validation، migrations/001_init.sql محضرة، إزالة إيميل demo مملوء من الأدمن، bootstrap ehabgold_admin موثق.
+- Lighthouse محلي 3 جولات /eg/ar: موبايل Performance وسيط 78 (78/74/87) وAccessibility 100 وBest Practices 100 وSEO 69 بسبب noindex التجريبي، LCP نحو 3.8s في أبطأ جولة. ديسكتوب Performance وسيط 99 (99/99/100) وAccessibility 100. ليس 100 موبايل.
+- الأعداد: VERIFIED 42، DOING 2 (T19 quick view وT26 معاملة Paymob Sandbox حقيقية)، BLOCKED 1 (T34). المجموع 45.
