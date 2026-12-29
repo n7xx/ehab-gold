@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TrendingUp, AlertCircle, Calculator, Bell } from "lucide-react";
-import { getActiveRateSnapshot, getRateHistory, queryCatalog } from "@/lib/store-service";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
+import { getRateHistory, queryCatalog } from "@/lib/store-service";
 import { formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
 import { PriceAlertForm } from "@/components/PriceAlertForm";
 
@@ -18,7 +19,7 @@ export default async function PricesPage({
   const base = `/${market.code}/${locale}`;
   const mul = market.rateMultiplierFromEgp;
 
-  const rate = getActiveRateSnapshot();
+  const rate = await getFreshRateSnapshot();
   const history = getRateHistory(24);
   const bars = queryCatalog({ market: market.code, category: "bars", limit: 3 }).items;
 

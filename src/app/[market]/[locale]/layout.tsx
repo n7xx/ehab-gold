@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { StoreProvider } from "@/components/StoreProvider";
 import { SiteShell } from "@/components/SiteShell";
-import { getActiveRateSnapshot } from "@/lib/store-service";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 import { getLocale, getMarket } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export default async function MarketLocaleLayout({
   if (!MARKETS.has(market) || !LOCALES.has(locale)) notFound();
   const marketCfg = getMarket(market);
   const loc = getLocale(locale);
-  const rate = getActiveRateSnapshot();
+  const rate = await getFreshRateSnapshot();
 
   return (
     <StoreProvider locale={loc}>

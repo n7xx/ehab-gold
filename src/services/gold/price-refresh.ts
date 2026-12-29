@@ -1,5 +1,6 @@
 import { getDb, newId, nowIso, toPlain, withTx } from "@/lib/db";
 import { GramatyProvider } from "./gramaty-provider";
+import { getActiveRateSnapshot } from "@/lib/store-service";
 import type { GoldPriceSnapshot } from "./gold-provider";
 
 let inFlight: Promise<RefreshResult> | null = null;
@@ -89,4 +90,18 @@ export async function refreshGoldPrices(force = false): Promise<RefreshResult> {
     }
   })();
   return inFlight;
+}
+
+/**
+ * Rate snapshot for server-rendered pages: refreshes first when the active
+ * snapshot is demo or stale, so visitors never see placeholder prices while
+ * a live Egyptian market price is available.
+ */
+export async function getFreshRateSnapshot() {
+  const current = getActiveRateSnapshot();
+  if (current.status === "demo" || current.status === "stale") {
+    await refreshGoldPrices();
+    return getActiveRateSnapshot();
+  }
+  return current;
 }

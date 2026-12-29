@@ -12,7 +12,8 @@ import {
   Sparkles,
   Plus,
 } from "lucide-react";
-import { getActiveRateSnapshot, getCategoriesWithCounts, getPublicBranches, queryCatalog } from "@/lib/store-service";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
+import { getCategoriesWithCounts, getPublicBranches, queryCatalog } from "@/lib/store-service";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket, isBranchOpenNow } from "@/lib/format";
 import { HomeFeaturedTabs } from "@/components/HomeFeaturedTabs";
 import { HomeBudgetForm } from "@/components/HomeBudgetForm";
@@ -31,7 +32,7 @@ export default async function HomePage({
   const base = `/${market.code}/${locale}`;
   const Arrow = isAr ? ArrowLeft : ArrowRight;
 
-  const rate = getActiveRateSnapshot();
+  const rate = await getFreshRateSnapshot();
   const categories = getCategoriesWithCounts();
   const jewelryCats = categories.filter((c) => c.group_type === "jewelry").slice(0, 8);
   const newArrivals = queryCatalog({ market: market.code, availability: "in_stock", limit: 24 }).items;
@@ -459,15 +460,15 @@ export default async function HomePage({
               </div>
               <div className="flex-col gap-2 text-sm">
                 <div className="flex justify-between"><span>{isAr ? "خاتم عيار 21 (إجمالي 5.20 جم − فصوص 0.20 جم)" : "21K Ring (5.20g gross − 0.20g stone)"}</span><bdi className="tabular font-semibold">5.00 جم</bdi></div>
-                <div className="flex justify-between"><span>{isAr ? "قيمة المعدن (5 جم × 4,000 ج.م)" : "Metal (5g × 4,000 EGP)"}</span><bdi className="tabular">20,000 ج.م</bdi></div>
+                <div className="flex justify-between"><span>{isAr ? `قيمة المعدن (5 جم × ${formatMoney(rate.sell_21_minor, locale)})` : `Metal (5g × ${formatMoney(rate.sell_21_minor, locale)})`}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5, locale)}</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "المصنعية (5 جم × 200 ج.م)" : "Workmanship (5g × 200 EGP)"}</span><bdi className="tabular">1,000 ج.م</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "الفصوص المعتمدة" : "Stones"}</span><bdi className="tabular">600 ج.م</bdi></div>
                 <div className="flex justify-between text-emerald"><span>{isAr ? "خصم كوبون WORK10 (10% مصنعية فقط)" : "Coupon WORK10 (10% workmanship)"}</span><bdi className="tabular">−100 ج.م</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "توصيل مؤمّن" : "Insured delivery"}</span><bdi className="tabular">150 ج.م</bdi></div>
                 <hr className="divider" />
-                <div className="flex justify-between font-bold text-lg"><span>{isAr ? "الإجمالي" : "Total Payable"}</span><bdi className="tabular">21,650 ج.م</bdi></div>
+                <div className="flex justify-between font-bold text-lg"><span>{isAr ? "الإجمالي" : "Total Payable"}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5 + 165000, locale)}</bdi></div>
                 <div className="flex justify-between text-secondary"><span>{isAr ? "عربون مُسوّى ومُطبّق" : "Applied deposit"}</span><bdi className="tabular">−2,000 ج.م</bdi></div>
-                <div className="flex justify-between font-bold text-gold"><span>{isAr ? "المتبقي المستحق" : "Remaining Due"}</span><bdi className="tabular">19,650 ج.م</bdi></div>
+                <div className="flex justify-between font-bold text-gold"><span>{isAr ? "المتبقي المستحق" : "Remaining Due"}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5 - 35000, locale)}</bdi></div>
               </div>
               <Link href={`${base}/products/solitaire-classic-sample`} className="btn btn-outline btn-sm mt-4 w-full">
                 {isAr ? "جرّبي هذا المثال داخل صفحة القطعة" : "Try this exact example on PDP"}

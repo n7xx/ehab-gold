@@ -129,11 +129,15 @@ export function SiteShell({
         <div className="container price-ticker-inner">
           <div className="ticker-items" aria-label={isAr ? "أسعار الذهب الاسترشادية" : "Indicative gold rates"}>
             <span className="ticker-item">
-              <span className={`ticker-status-dot ${rate.status === "paused" ? "stale" : "demo"}`} />
+              <span className={`ticker-status-dot ${rate.status === "live" ? "live" : "stale"}`} />
               <strong>
                 {rate.status === "paused"
                   ? isAr ? "تسعير متوقف مؤقتًا" : "Rates Paused"
-                  : isAr ? "سعر تجريبي • البيع للمستهلك" : "Demo • Retail Sell"}
+                  : rate.status === "live"
+                    ? isAr ? "سعر السوق المصري • البيع للمستهلك" : "Egyptian market • Retail Sell"
+                    : rate.status === "stale"
+                      ? isAr ? "السعر قديم • جار التحديث" : "Stale • Refreshing"
+                      : isAr ? "سعر تجريبي • البيع للمستهلك" : "Demo • Retail Sell"}
               </strong>
             </span>
             <span className="ticker-item">
