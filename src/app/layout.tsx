@@ -1,18 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Amiri, IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
 import "./azahar-font.css";
 import "./globals.css";
 
 // Headings: Amiri, the naskh face in the spirit of the Al-Azhar font the
 // owner chose. Body stays IBM Plex Sans Arabic.
-const amiri = Amiri({
-  subsets: ["arabic"],
-  weight: ["700"],
-  preload: false,
-  variable: "--font-display-ar-next",
-  display: "swap",
-});
-
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
   weight: ["400", "700"],
@@ -22,7 +14,7 @@ const ibmPlexArabic = IBM_Plex_Sans_Arabic({
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: ["700"],
   preload: false,
   variable: "--font-display-en-next",
   display: "swap",
@@ -30,7 +22,7 @@ const cormorant = Cormorant_Garamond({
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "600", "700"],
+  weight: ["400", "700"],
   preload: false,
   variable: "--font-body-en-next",
   display: "swap",
@@ -126,7 +118,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="ar"
       dir="rtl"
-      className={`${amiri.variable} ${ibmPlexArabic.variable} ${cormorant.variable} ${inter.variable}`}
+      className={`${ibmPlexArabic.variable} ${cormorant.variable} ${inter.variable}`}
       suppressHydrationWarning
     >
       <body>

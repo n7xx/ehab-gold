@@ -84,3 +84,11 @@
 - T19 Quick View منفذ ومتحقق Playwright ديسكتوب وموبايل وEscape، إضافة سلة حقيقية وشراء الآن ومفضلة ومقاسات.
 - NEON_SETUP.md بتعليمات ربط Neon من Vercel Marketplace، والاتصال الفعلي واقف على إنشاء القاعدة من المالك.
 - الأعداد: VERIFIED 43، DOING 1 (T26 معاملة Paymob Sandbox حقيقية)، BLOCKED 1 (T34 PostgreSQL). المجموع 45.
+
+## سبرنت أداء مخصص — 2026-12-29 مساء
+- Profiling: LCP هيرو، TBT هو السقف الأساسي (hydration)، TTFB نحو 34ms، CLS صفر، وزن 552KiB.
+- تحسينات: CartDrawer dynamic ولا يرندر إلا عند الفتح، ProductCard بقى Server Component والأزرار التفاعلية فقط client في ProductCardActions، إزالة Amiri وتقليل أوزان Cormorant وInter، backdrop blur أخف على الموبايل. تجربة preload لخط أزهار اتقاست واتشالت لأنها لم تحسن الوسيط.
+- Lighthouse موبايل 5 جولات محلي بعد: Performance 80/82/93/86/84 وسيط 84، LCP وسيط 2.6s، FCP 0.96s، TBT وسيط 506ms، CLS 0، Speed Index 1.5s، TTFB 34ms، الوزن 489KiB (من 553). Accessibility وBest Practices 100، SEO 69 بسبب noindex التجريبي المقصود.
+- ديسكتوب جولة: Performance 100، LCP 0.68s، TBT 16ms.
+- بصراحة: لم يصل 95-100 موبايل في هذه البيئة المشتركة CPU؛ التباين بين الجولات كبير (80-93) وTBT hydration هو السقف. الخطوة التالية الأكبر: تقسيم SiteShell إلى server shell وجزر تفاعلية صغيرة.
+- الأعداد ثابتة: VERIFIED 43، DOING 1 (T26)، BLOCKED 1 (T34).

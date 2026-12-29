@@ -1,0 +1,39 @@
+"use client";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { Heart, Scale, Eye } from "lucide-react";
+import type { Locale, MarketCode } from "@/lib/format";
+import type { CatalogItemView } from "@/lib/store-service";
+import { useStore } from "./StoreProvider";
+const QuickView = dynamic(() => import("./QuickView").then((m) => m.QuickView), { ssr: false });
+
+export function ProductCardFloatActions({ item, locale }: { item: CatalogItemView; locale: Locale }) {
+  const isAr = locale === "ar";
+  const { isInWishlist, toggleWishlist, compareIds, toggleCompare } = useStore();
+  const saved = isInWishlist(item.id);
+  const compared = compareIds.includes(item.id);
+  return (
+    <div className="product-float-actions">
+      <button type="button" className={`float-icon-btn ${saved ? "active" : ""}`} aria-label={isAr ? "حفظ في المفضلة" : "Save to wishlist"} aria-pressed={saved}
+        onClick={(e) => { e.preventDefault(); toggleWishlist({ productId: item.id, slug: item.slug, nameAr: item.nameAr, nameEn: item.nameEn, imageUrl: item.imageUrl, karat: item.karat, priceMinor: item.priceMinor }); }}>
+        <Heart size={15} fill={saved ? "currentColor" : "none"} />
+      </button>
+      <button type="button" className={`float-icon-btn ${compared ? "active" : ""}`} aria-label={isAr ? "إضافة للمقارنة" : "Toggle compare"} aria-pressed={compared}
+        onClick={(e) => { e.preventDefault(); toggleCompare(item.id, isAr ? item.nameAr : item.nameEn); }}>
+        <Scale size={15} />
+      </button>
+    </div>
+  );
+}
+
+export function ProductCardQuickView({ item, marketCode, locale }: { item: CatalogItemView; marketCode: MarketCode; locale: Locale }) {
+  const [qv, setQv] = useState(false);
+  return (
+    <>
+      <button type="button" className="qv-open-btn" onClick={() => setQv(true)}>
+        <Eye size={15} /> {locale === "ar" ? "عرض سريع" : "Quick view"}
+      </button>
+      {qv && <QuickView item={item} marketCode={marketCode} locale={locale} onClose={() => setQv(false)} />}
+    </>
+  );
+}

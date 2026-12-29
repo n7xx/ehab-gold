@@ -1,7 +1,8 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { CartDrawer } from "./CartDrawer";
+import dynamic from "next/dynamic";
+const CartDrawer = dynamic(() => import("./CartDrawer").then((m) => m.CartDrawer), { ssr: false });
 
 export interface WishlistItemLocal {
   productId: string;
@@ -154,7 +155,7 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
       value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, toggleCompare, clearCompare, toast, openCart: () => setCartOpen(true) }}
     >
       {children}
-      <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} locale={locale} onChanged={refreshCart} />
+      {cartOpen && <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} locale={locale} onChanged={refreshCart} />}
       <div className="toast-container" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.tone}`}>

@@ -2707,3 +2707,11 @@ html[dir="rtl"] .cart-drawer { border-radius: 0 18px 18px 0; }
   .qv-actions{position:sticky;bottom:0;background:var(--pearl);padding-block:10px}
 }
 @media(prefers-reduced-motion:reduce){.qv-backdrop,.qv-sheet{animation:none}}
+
+/* Performance: cheaper glass on small screens, same look */
+@media (max-width: 768px) {
+  .site-header, .price-ticker-bar, .mobile-bottom-nav, .qv-backdrop {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+}
