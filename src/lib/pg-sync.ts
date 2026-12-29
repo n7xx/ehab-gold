@@ -62,10 +62,7 @@ function toPg(value: unknown, type: string): unknown {
   if (value === null || value === undefined) return null;
   if (type === "boolean") return value === 1 || value === true || value === "1";
   if (type === "jsonb" || type === "json") {
-    if (typeof value === "string") {
-      try { return JSON.parse(value); } catch { return value; }
-    }
-    return value;
+    return typeof value === "string" ? value : JSON.stringify(value);
   }
   return value;
 }
@@ -154,14 +151,15 @@ export async function flushToPostgres(force = false): Promise<boolean> {
       await client.query("SELECT pg_advisory_lock(7282027)");
       try {
         await client.query("BEGIN");
-        await client.query("SET LOCAL session_replication_role = replica");
+        await client.query(
+          `TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
+        );
         for (const table of tables) {
           const meta = cols.get(table)!;
           const sqliteCols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
           const shared = meta.filter((m) => sqliteCols.includes(m.column));
           if (!shared.length) continue;
           const rows = db.prepare(`SELECT ${shared.map((m) => m.column).join(",")} FROM ${table}`).all() as Record<string, unknown>[];
-          await client.query(`DELETE FROM "${table}"`);
           for (const row of rows) {
             const names = shared.map((m) => `"${m.column}"`).join(",");
             const params = shared.map((_, i) => `$${i + 1}`).join(",");
