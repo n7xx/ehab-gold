@@ -19,11 +19,13 @@ export function SiteShell({
   marketCode,
   locale,
   rate,
+  announcement,
   children,
 }: {
   marketCode: MarketCode;
   locale: Locale;
   rate: TickerRate;
+  announcement?: string;
   children: React.ReactNode;
 }) {
   const isAr = locale === "ar";
@@ -60,6 +62,12 @@ export function SiteShell({
           <Link href={`${base}/pricing-methodology`}>{isAr ? "منهجية التسعير" : "Pricing Rules"}</Link>
         </div>
       </div>
+
+      {announcement ? (
+        <div className="demo-ribbon" role="note" data-site-announcement="true">
+          <span className="demo-ribbon-tag">{announcement}</span>
+        </div>
+      ) : null}
 
       {/* Top Gold Price Ticker Bar */}
       <div className="price-ticker-bar">

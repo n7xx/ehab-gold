@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getProductDetail } from "@/lib/store-service";
 import { getLocale, getMarket } from "@/lib/format";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export async function generateMetadata({
   const { market, locale, slug } = await params;
   const m = getMarket(market);
   const loc = getLocale(locale);
+  await refreshCatalogTables();
   const data = getProductDetail(slug, m.code);
   if (!data) return {};
   const isAr = loc === "ar";
@@ -46,6 +48,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
   const { market, locale, slug } = await params;
   const m = getMarket(market);
   const loc = getLocale(locale);
+  await refreshCatalogTables();
   const data = getProductDetail(slug, m.code);
   if (!data) notFound();
 

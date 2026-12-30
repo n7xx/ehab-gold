@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCategoriesWithCounts, queryCatalog } from "@/lib/store-service";
 import { getLocale, getMarket } from "@/lib/format";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { CatalogClient } from "@/components/CatalogClient";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export default async function BullionCategoryPage({
   const sp = await searchParams;
   const m = getMarket(market);
   const loc = getLocale(locale);
+  await refreshCatalogTables();
   const categories = getCategoriesWithCounts();
   const cat = categories.find((c) => c.slug === category);
   if (!cat) notFound();

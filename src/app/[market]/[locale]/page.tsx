@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 import { getCategoriesWithCounts, getPublicBranches, queryCatalog } from "@/lib/store-service";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket, isBranchOpenNow } from "@/lib/format";
 import { HomeFeaturedTabs } from "@/components/HomeFeaturedTabs";
 import { HomeBudgetForm } from "@/components/HomeBudgetForm";
@@ -32,6 +33,7 @@ export default async function HomePage({
   const base = `/${market.code}/${locale}`;
   const Arrow = isAr ? ArrowLeft : ArrowRight;
 
+  await refreshCatalogTables();
   const rate = await getFreshRateSnapshot();
   const categories = getCategoriesWithCounts();
   const jewelryCats = categories.filter((c) => c.group_type === "jewelry").slice(0, 8);

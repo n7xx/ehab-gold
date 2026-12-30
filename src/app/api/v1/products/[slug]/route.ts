@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProductDetail } from "@/lib/store-service";
-import { durableRead } from "@/lib/pg-sync";
+import { CATALOG_REFRESH_TABLES, durableRead } from "@/lib/pg-sync";
 
 async function GET_handler(
   req: NextRequest,
@@ -16,5 +16,5 @@ async function GET_handler(
 }
 
 export async function GET(...args: Parameters<typeof GET_handler>) {
-  return durableRead(() => GET_handler(...args));
+  return durableRead(() => GET_handler(...args), { refreshTables: CATALOG_REFRESH_TABLES });
 }

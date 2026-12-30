@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb, toPlainList } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { getActiveRateSnapshot, getSetting } from "@/lib/store-service";
-import { durableRead } from "@/lib/pg-sync";
+import { CATALOG_REFRESH_TABLES, PAYMENT_REFRESH_TABLES, durableRead } from "@/lib/pg-sync";
 
 async function GET_handler() {
   const user = await getSessionUser();
@@ -76,5 +76,5 @@ async function GET_handler() {
 }
 
 export async function GET(...args: Parameters<typeof GET_handler>) {
-  return durableRead(() => GET_handler(...args));
+  return durableRead(() => GET_handler(...args), { refreshTables: [...new Set([...CATALOG_REFRESH_TABLES, ...PAYMENT_REFRESH_TABLES, 'bookings', 'audit_log', 'rate_proposals', 'users', 'sessions'])] });
 }

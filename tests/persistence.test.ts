@@ -63,3 +63,38 @@ test("admin login accepts a bare username as well as an email", () => {
   assert.match(loginRoute, /identifier/);
   assert.match(loginRoute, /role <> 'customer'/);
 });
+
+test("T34 admin catalog gaps: CRUD, variants, inventory, settings, blob, storefront refresh", () => {
+  const products = readFileSync("src/app/api/v1/admin/products/route.ts", "utf8");
+  assert.match(products, /search_tokens/);
+  assert.match(products, /workmanshipEgpPerGram/);
+  assert.match(products, /DELETE_handler/);
+  assert.match(products, /CATALOG_REFRESH_TABLES/);
+  const variants = readFileSync("src/app/api/v1/admin/variants/route.ts", "utf8");
+  assert.match(variants, /availableQuantity/);
+  assert.match(variants, /VARIANT_CREATED/);
+  const inventory = readFileSync("src/app/api/v1/admin/inventory/route.ts", "utf8");
+  assert.match(inventory, /INVENTORY_UPDATED/);
+  assert.match(inventory, /UNIT_SOLD/);
+  const settings = readFileSync("src/app/api/v1/admin/settings/route.ts", "utf8");
+  assert.match(settings, /SITE_SETTINGS/);
+  assert.equal(settings.includes("PAYMOB_SECRET"), false);
+  const upload = readFileSync("src/app/api/v1/admin/upload/route.ts", "utf8");
+  assert.match(upload, /access/);
+  assert.match(upload, /\/api\/v1\/images/);
+  const images = readFileSync("src/app/api/v1/images/route.ts", "utf8");
+  assert.match(images, /private\.blob\.vercel-storage\.com/);
+  const sync = readFileSync("src/lib/pg-sync.ts", "utf8");
+  assert.match(sync, /refreshCatalogTables/);
+  for (const f of [
+    "src/app/[market]/[locale]/shop/page.tsx",
+    "src/app/[market]/[locale]/search/page.tsx",
+    "src/app/[market]/[locale]/products/[slug]/page.tsx",
+  ]) {
+    assert.match(readFileSync(f, "utf8"), /await refreshCatalogTables\(\)/, f);
+  }
+  const admin = readFileSync("src/app/admin/page.tsx", "utf8");
+  for (const label of ["تعديل المنتج والمصنعية", "إضافة متغير", "حفظ المخزون", "رفع صورة", "إعدادات الموقع"]) {
+    assert.ok(admin.includes(label), label);
+  }
+});

@@ -1,5 +1,6 @@
 import { getCategoriesWithCounts, queryCatalog } from "@/lib/store-service";
 import { getLocale, getMarket } from "@/lib/format";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { CatalogClient } from "@/components/CatalogClient";
 import { parseDecimalInput } from "@/lib/arabic";
 
@@ -16,6 +17,7 @@ export default async function SearchPage({
   const sp = await searchParams;
   const m = getMarket(market);
   const loc = getLocale(locale);
+  await refreshCatalogTables();
   const categories = getCategoriesWithCounts();
 
   const res = queryCatalog({

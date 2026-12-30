@@ -188,3 +188,9 @@
 - اختبار رجوع جديد، والمجموعة 28/28، وlint بلا أخطاء (تحذير سابق واحد) وtypecheck وbuild ناجحان.
 - T34 تبقى DOING حتى دخول الأدمن الفعلي وإثبات منتج وvariant ومخزون وإعدادات وصورة Blob وبقائها بعد إعادة نشر. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.
 - نشر إصلاح دخول الأدمن: كوميت GitHub cb946c3، Production READY ehab-gold-9pnv8c5b1-n7xxs-projects.vercel.app وPreview READY ehab-gold-hggstkhrr-n7xxs-projects.vercel.app من نفس الكوميت. فحص نص صفحة /admin المنشورة من أداة القراءة رجع 403 من طبقة الجلب، فإثبات الدخول الفعلي يبقى بتجربة المالك باسم ehabgold_admin وكلمة سره، من غير مشاركتها.
+
+## فجوات T34 أدمن وكتالوج — 2026-12-30
+- دليل متصفح أدمن ehabgold_admin: منتج TEST T34 Synthetic Product 2026-12-30 slug test-t34-synthetic-product-2026-12-30-b16787 وvariant كمنتج منفصل slug test-t34-synthetic-product-variant-b-2026-12-30-445329 بكميات 3 و4 بقيت بعد reload، وطلب EG-2026-25904 captured وفاتورة INV-EG-499702، وحجز BK-2026-6560 ظهر في الأدمن.
+- تنفيذ الفجوات: تحديث جداول الكتالوج من Neon قبل صفحات المتجر والبحث والمنتج والرئيسية والفئات وAPIs الكتالوج والمنتج، وsearch_tokens عند إنشاء وتعديل المنتج، CRUD منتج مع تعديل مصنعية (admin/pricing) وأرشفة، variants حقيقية إنشاء وتعديل وحذف مع ضبط كمية متاحة، تعديل كمية وحدة مخزون مع منع إرجاع المباع، رفع صورة Vercel Blob خاص مع وسيط عرض /api/v1/images، إعدادات موقع whitelist محفوظة في Neon وإعلان يظهر في الشريط العلوي، RBAC وaudit لكل إجراء.
+- اختبارات 29/29 وtypecheck وbuild ناجحان، lint بلا أخطاء.
+- T34 تبقى DOING حتى إعادة تحقق متصفح أدمن وبقاء بعد إعادة نشر Production وPreview. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.

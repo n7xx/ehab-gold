@@ -374,6 +374,35 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Tables the storefront catalog/search/product pages read. */
+export const CATALOG_REFRESH_TABLES = [
+  "products",
+  "variants",
+  "inventory_units",
+  "categories",
+  "branches",
+  "rate_snapshots",
+  "settings",
+  "holds",
+];
+
+/**
+ * Refresh catalog tables from Neon before a storefront server render, so a
+ * product an admin just created on another instance appears in shop/search
+ * immediately instead of waiting for a redeploy. Serialized with durable
+ * boundaries so it never replaces tables under an in-flight mutation.
+ */
+export async function refreshCatalogTables(): Promise<void> {
+  if (!postgresConfigured()) return;
+  await serialized(async () => {
+    try {
+      await refreshTablesFromPostgres(CATALOG_REFRESH_TABLES);
+    } catch (err) {
+      console.error("catalog refresh failed", err);
+    }
+  });
+}
+
 export interface DurableOptions {
   /** Tables to reload from Neon before serving (stale-copy guard). */
   refreshTables?: string[];
