@@ -95,7 +95,7 @@ async function POST_handler(req: NextRequest) {
 
   let config;
   try {
-    config = getPaymobConfig();
+    config = getPaymobConfig(process.env, new URL(req.url).origin);
   } catch (err) {
     if (err instanceof PaymobConfigError) {
       return NextResponse.json(
@@ -165,7 +165,7 @@ async function POST_handler(req: NextRequest) {
       currency: "EGP",
       specialReference: attemptId,
       billingData: billingFromOrder(order),
-      notificationUrl: `${config.appUrl}/api/payments/paymob/webhook`,
+      notificationUrl: config.notificationUrl,
       redirectionUrl:
         `${config.appUrl}/${market}/${locale}/payment/processing` +
         `?orderId=${encodeURIComponent(order.id)}`,

@@ -51,7 +51,7 @@ function sampleObj(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function seedOrderAndAttempt(db: Awaited<ReturnType<typeof load>>["db"]) {
+function seedOrderAndAttempt(db: Awaited<ReturnType<typeof load>>["db"], suffix = "1") {
   const conn = db.getDb();
   const now = db.nowIso();
   conn
@@ -63,15 +63,22 @@ function seedOrderAndAttempt(db: Awaited<ReturnType<typeof load>>["db"]) {
   conn
     .prepare(
       `INSERT INTO orders (id, order_number, owner_token, branch_id, currency, status, payment_status, fulfillment_method, contact_name, contact_phone, total_minor, remaining_due_minor, created_at, updated_at)
-       VALUES ('ord_paymob_1','EG-TEST-1','owner-token-1','br_test','EGP','awaiting_payment','pending','pickup','Test Customer','01000000000',150000,150000,?,?)`
+       VALUES (?,?,'owner-token-1','br_test','EGP','awaiting_payment','pending','pickup','Test Customer','01000000000',150000,150000,?,?)`
     )
-    .run(now, now);
+    .run(`ord_paymob_${suffix}`, `EG-TEST-${suffix}`, now, now);
   conn
     .prepare(
       `INSERT INTO payment_attempts (id, order_id, idempotency_key, provider, amount_minor, currency, status, provider_reference, created_at, updated_at)
-       VALUES ('pay_attempt_1','ord_paymob_1','idem-paymob-1','paymob',150000,'EGP','pending','555000111',?,?)`
+       VALUES (?,?,?,'paymob',150000,'EGP','pending',?,?,?)`
     )
-    .run(now, now);
+    .run(
+      `pay_attempt_${suffix}`,
+      `ord_paymob_${suffix}`,
+      `idem-paymob-${suffix}`,
+      `55500011${suffix}`,
+      now,
+      now
+    );
 }
 
 test("HMAC payload order and boolean rendering match the documented field list", async () => {
@@ -155,6 +162,28 @@ test("Config refuses live mode, live flag and live-looking keys; reports missing
     assert.ok(err.missing.includes("PAYMOB_SECRET_KEY"));
     assert.ok(err.missing.includes("PAYMOB_HMAC_SECRET"));
   }
+});
+
+test("Preview origin redirect + public webhook URL (2026-12-30 regression)", async () => {
+  const { config } = await load();
+  const cfg = config.getPaymobConfig(
+    {
+      PAYMOB_MODE: "test",
+      PAYMENTS_LIVE_ENABLED: "false",
+      PAYMOB_SECRET_KEY: "sk_test_dummy",
+      PAYMOB_PUBLIC_KEY: "pk_test_dummy",
+      PAYMOB_HMAC_SECRET: "hmac_dummy",
+      PAYMOB_INTEGRATION_ID_CARD: "1234567",
+      PAYMOB_NOTIFICATION_URL: "https://ehab-gold.vercel.app/api/payments/paymob/webhook",
+    },
+    "https://ehab-gold-preview.example.vercel.app"
+  );
+  assert.equal(cfg.appUrl, "https://ehab-gold-preview.example.vercel.app");
+  assert.equal(
+    cfg.notificationUrl,
+    "https://ehab-gold.vercel.app/api/payments/paymob/webhook"
+  );
+  assert.equal(cfg.webhookUnreachable, false);
 });
 
 test("Intention request shape: Token header, piasters, urls, unified checkout URL", async () => {
@@ -295,4 +324,53 @@ test("Webhook: wrong amount changes nothing; correct amount captures once; repla
       .get()
   );
   assert.equal(events?.c, 1);
+});
+
+test("Webhook: signed failure marks failed; signed void marks voided; neither captures", async () => {
+  const { hmac, webhook, db } = await load();
+  const conn = db.getDb();
+  const state = (suffix: string) =>
+    db.toPlain<{ status: string; payment_status: string; invoice_number: string | null }>(
+      conn
+        .prepare("SELECT status, payment_status, invoice_number FROM orders WHERE id = ?")
+        .get(`ord_paymob_${suffix}`)
+    );
+
+  seedOrderAndAttempt(db, "2");
+  const failObj = sampleObj({
+    id: 987654322,
+    success: false,
+    error_occured: true,
+    order: { id: 555000112, merchant_order_id: "pay_attempt_2" },
+    merchant_order_id: "pay_attempt_2",
+  });
+  const fail = webhook.processPaymobWebhook({
+    type: "TRANSACTION",
+    obj: failObj,
+    receivedHmac: hmac.computePaymobHmac(failObj, HMAC_SECRET),
+    hmacSecret: HMAC_SECRET,
+    integrationIds: [1234567],
+  });
+  assert.equal(fail.paymentStatus, "failed");
+  assert.equal(state("2")?.payment_status, "failed");
+  assert.equal(state("2")?.invoice_number, null);
+
+  seedOrderAndAttempt(db, "3");
+  const voidObj = sampleObj({
+    id: 987654323,
+    success: false,
+    is_voided: true,
+    order: { id: 555000113, merchant_order_id: "pay_attempt_3" },
+    merchant_order_id: "pay_attempt_3",
+  });
+  const voided = webhook.processPaymobWebhook({
+    type: "TRANSACTION",
+    obj: voidObj,
+    receivedHmac: hmac.computePaymobHmac(voidObj, HMAC_SECRET),
+    hmacSecret: HMAC_SECRET,
+    integrationIds: [1234567],
+  });
+  assert.equal(voided.paymentStatus, "voided");
+  assert.equal(state("3")?.payment_status, "voided");
+  assert.equal(state("3")?.invoice_number, null);
 });

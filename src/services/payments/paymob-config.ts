@@ -33,7 +33,9 @@ export interface PaymobConfig {
   hmacSecret: string;
   integrationIds: number[];
   appUrl: string;
-  /** True when APP_URL is localhost: Paymob cannot reach the webhook there. */
+  /** Public HTTPS webhook URL Paymob POSTs to (never a protected preview). */
+  notificationUrl: string;
+  /** True when the webhook URL is localhost: Paymob cannot reach it. */
   webhookUnreachable: boolean;
 }
 
@@ -101,8 +103,16 @@ function resolveBaseUrl(env: Env): string {
   return PAYMOB_EGYPT_BASE_URL;
 }
 
-function resolveAppUrl(env: Env): { appUrl: string; webhookUnreachable: boolean } {
-  const raw = (env.APP_URL ?? "http://localhost:3000").trim().replace(/\/+$/, "");
+function resolveAppUrl(
+  env: Env,
+  requestOrigin?: string
+): { appUrl: string; notificationUrl: string; webhookUnreachable: boolean } {
+  // Redirect base: the origin the checkout started from, so the owner
+  // cookie matches (Preview has no APP_URL; localhost broke both the
+  // browser return and the webhook on 2026-12-30).
+  const raw = (requestOrigin ?? env.APP_URL ?? "http://localhost:3000")
+    .trim()
+    .replace(/\/+$/, "");
   let url: URL;
   try {
     url = new URL(raw);
@@ -116,7 +126,29 @@ function resolveAppUrl(env: Env): { appUrl: string; webhookUnreachable: boolean 
       "APP_URL must be a public HTTPS origin so Paymob can reach the webhook."
     );
   }
-  return { appUrl: raw, webhookUnreachable: isLocal };
+  // Webhook target: explicit PAYMOB_NOTIFICATION_URL wins so callbacks land
+  // on the public domain (shared Neon) even when checkout runs on a
+  // Vercel-auth-protected Preview that Paymob cannot POST to.
+  const notifyRaw = (env.PAYMOB_NOTIFICATION_URL ?? `${raw}/api/payments/paymob/webhook`)
+    .trim()
+    .replace(/\/+$/, "");
+  let notifyUrl: URL;
+  try {
+    notifyUrl = new URL(notifyRaw);
+  } catch {
+    throw new PaymobConfigError(
+      "PAYMOB_BAD_NOTIFICATION_URL",
+      "PAYMOB_NOTIFICATION_URL is not a valid URL."
+    );
+  }
+  const notifyLocal = ["localhost", "127.0.0.1", "::1"].includes(notifyUrl.hostname);
+  if (!notifyLocal && notifyUrl.protocol !== "https:") {
+    throw new PaymobConfigError(
+      "PAYMOB_BAD_NOTIFICATION_URL",
+      "PAYMOB_NOTIFICATION_URL must be a public HTTPS URL."
+    );
+  }
+  return { appUrl: raw, notificationUrl: notifyRaw, webhookUnreachable: notifyLocal };
 }
 
 /**
@@ -124,7 +156,7 @@ function resolveAppUrl(env: Env): { appUrl: string; webhookUnreachable: boolean 
  * exact missing env names (never values) when the owner has not supplied
  * Sandbox credentials yet.
  */
-export function getPaymobConfig(env: Env = process.env): PaymobConfig {
+export function getPaymobConfig(env: Env = process.env, requestOrigin?: string): PaymobConfig {
   assertSandboxOnly(env);
   const integrationIds = parseIntegrationIds(env);
   const missing: string[] = [];
@@ -141,7 +173,7 @@ export function getPaymobConfig(env: Env = process.env): PaymobConfig {
       missing
     );
   }
-  const { appUrl, webhookUnreachable } = resolveAppUrl(env);
+  const { appUrl, notificationUrl, webhookUnreachable } = resolveAppUrl(env, requestOrigin);
   return {
     mode: "test",
     baseUrl: resolveBaseUrl(env),
@@ -150,6 +182,7 @@ export function getPaymobConfig(env: Env = process.env): PaymobConfig {
     hmacSecret: env.PAYMOB_HMAC_SECRET as string,
     integrationIds,
     appUrl,
+    notificationUrl,
     webhookUnreachable,
   };
 }

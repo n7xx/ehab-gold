@@ -79,3 +79,27 @@ Steps:
   placeholders for street/building/floor/apartment/city/state. If Paymob
   test mode rejects them with HTTP 400, collect real billing fields at
   checkout before retrying; the phone number always comes from the order.
+
+## Sandbox transaction evidence — 2026-12-30
+
+- Genuine Paymob **Test mode** transaction succeeded on isolated Preview
+  `https://ehab-gold-9lpfz0uzs-n7xxs-projects.vercel.app` at 2026-12-30
+  04:58 Africa/Cairo: order **EG-2026-95870**, amount **12,150 EGP**,
+  Paymob Transaction ID **605305516**, official test card. No real money.
+- The order exists in shared Neon (`orders=1` on production health,
+  owner-protected status endpoint returns 403 without the owner cookie,
+  not 404). Webhook capture is **not yet proven**: no webhook request
+  appears in Preview or Production runtime logs.
+- Root cause found: Preview has no `APP_URL`, so intention
+  `notification_url` and `redirection_url` fell back to
+  `http://localhost:3000`. Paymob could not POST the webhook and the
+  browser never returned to the store. Fixed: redirect base is the
+  checkout request origin, webhook target is `PAYMOB_NOTIFICATION_URL`
+  (public production domain, shared Neon) when set. Regression test added.
+- Automated: 25/25 tests including signed failure -> `failed`, signed
+  void -> `voided`, duplicate success replay idempotent, wrong amount and
+  forged HMAC rejected.
+- Remaining proof: one new Sandbox transaction after this fix showing
+  webhook capture (`payment_status=captured`, admin payments row) and
+  browser return to the Preview processing/success page. Until then T26
+  stays DOING.

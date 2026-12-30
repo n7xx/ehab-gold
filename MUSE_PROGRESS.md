@@ -150,3 +150,10 @@
 - اختبارات 23/23، lint بلا أخطاء (تحذير سابق واحد)، typecheck وbuild ناجحان. رفع GitHub كوميت 8b93f679dbb33189f7dfbd0525a19bdb70e6567d.
 - Preview جديد READY: https://ehab-gold-9lpfz0uzs-n7xxs-projects.vercel.app على نفس الكوميت. `/api/v1/rates` عليه رجع 200 وfixture Sandbox بـ ounce 265000، وhealth Neon ok وsyncLoaded=true و40 جدولا.
 - إثبات POST /api/v1/quotes على Preview الجديد لسه محتاج موافقة إجراء الشبكة المحمية بعد انتهاء مهلة الموافقة في محاولة التحقق المباشر؛ لا يعتبر quote المنشور مثبتا بعد حتى يرجع 200 من نفس Preview. T26 وT34 يبقيان DOING، والأعداد VERIFIED 43 وDOING 2 وBLOCKED 0 من 45.
+
+## معاملة Paymob Sandbox حقيقية — 2026-12-30
+- نجحت معاملة Test على Preview المعزول https://ehab-gold-9lpfz0uzs-n7xxs-projects.vercel.app الساعة 04:58 القاهرة: طلب EG-2026-95870 بمبلغ 12,150 EGP وTransaction ID 605305516 بكارت اختبار رسمي. الطلب موجود في Neon المشتركة (orders=1، وحالة الدفع 403 لغير المالك لا 404).
+- webhook capture غير مثبت بعد: لا طلب webhook في سجلات Preview أو Production. السبب الجذري: Preview بلا APP_URL فبقت روابط notification وredirection على localhost، فلا webhook وصل ولا المتصفح رجع. الإصلاح: الرجوع لأصل بدء الشراء، والwebhook على PAYMOB_NOTIFICATION_URL العام (Neon مشتركة)، مع اختبار رجوع.
+- اختبارات 25/25 تشمل فشل موقّع failed وإلغاء موقّع voided وتكرار نجاح idempotent ورفض مبلغ غلط وHMAC مزور. lint بلا أخطاء (تحذير سابق) وtypecheck ناجح.
+- T26 تبقى DOING حتى معاملة Sandbox جديدة بعد الإصلاح تثبت webhook captured ورجوع المتصفح وصف أدمن المعاملات. T34 تبقى DOING: بقاء عميل وسلة ومفضلة وحجز وطلب مثبت سابقا وحاليا، لكن إنشاء منتج وvariant ومخزون وإعدادات ورفع صورة Blob بجلسة أدمن معزولة لم يثبت بعد (يحتاج تعيين كلمة سر ehabgold_admin من المالك أو جلسة أدمن مصرحة).
+- الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
