@@ -59,7 +59,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  // Order + Payment Simulator
+  // Order + Demonstration Payment
   const [createdOrder, setCreatedOrder] = useState<{ orderId: string; orderNumber: string; remainingDueMinor: number } | null>(null);
   const [simOutcome, setSimOutcome] = useState<"success" | "pending" | "fail" | "cancel" | "duplicate_webhook">("success");
   const [simResult, setSimResult] = useState<{ status?: string; paymentStatus?: string; providerReference?: string; invoiceNumber?: string | null; orderId?: string } | null>(null);
@@ -256,7 +256,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
         <div className="flex gap-2 mt-3 flex-wrap">
           <span className={`badge ${step === 1 ? "badge-gold" : "badge-emerald"}`}>1. {isAr ? "التواصل والتسليم" : "Contact & Delivery"}</span>
           <span className={`badge ${step === 2 ? "badge-gold" : step > 2 ? "badge-emerald" : "badge-neutral"}`}>2. {isAr ? "تثبيت السعر والمراجعة" : "Quote Lock & Review"}</span>
-          <span className={`badge ${step === 3 ? "badge-gold" : "badge-neutral"}`}>3. {isAr ? "محاكي الدفع" : "Payment Simulator"}</span>
+          <span className={`badge ${step === 3 ? "badge-gold" : "badge-neutral"}`}>3. {isAr ? "الدفع التجريبي" : "Demonstration Payment"}</span>
         </div>
       </div>
 
@@ -408,8 +408,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   <ShieldCheck size={18} />
                   <span>
                     {isAr
-                      ? "محاكي الدفع المحلي مفعّل — الدفع الحقيقي معطّل في بيئة العرض. لا تُدخل رقم بطاقة حقيقية."
-                      : "Local Payment Simulator active — live payments disabled. Never enter real card details."}
+                      ? "الدفع التجريبي المحلي مفعّل — الدفع الحقيقي معطّل في بيئة العرض. لا تُدخل رقم بطاقة حقيقية."
+                      : "Local Demonstration Payment active — live payments disabled. Never enter real card details."}
                   </span>
                 </div>
                 <h2 style={{ fontSize: "1.2rem", margin: 0 }}>

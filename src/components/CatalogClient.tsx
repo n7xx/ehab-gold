@@ -216,8 +216,8 @@ export function CatalogClient({
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder={
             isAr
-              ? "جرّبي: دبله ٢١ • خاتم ٢١ مقاس ١٧ تحت ٣٠ ألف في السيوف • EG-RNG-001"
-              : "Try: 21k ring size 17 under 30k • band 21 • EG-RNG-001"
+              ? "جرّبي: دبلة عيار ٢١ • خاتم مقاس ١٧ تحت ٣٠ ألف"
+              : "Try: 21K ring size 17 under EGP 30,000"
           }
         />
         <button type="submit" className="btn btn-dark">
