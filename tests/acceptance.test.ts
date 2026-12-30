@@ -553,3 +553,31 @@ test("39. Batch A quote guards: empty items and invalid quantity rejected", () =
   assert.equal(badQty.ok, false);
   if (!badQty.ok) assert.equal(badQty.code, "INVALID_QUANTITY");
 });
+
+test("40. Final review: store sell/buy semantics stay consistent end to end", async () => {
+  const { calcRow } = await import("../src/app/[market]/[locale]/calculators/gold/OldGoldCalculator");
+  const fs = await import("node:fs");
+  // Customer buys metal from store at the higher sell rate; customer sells
+  // old gold to the store at the lower buy rate (trade-in calculator).
+  const storeSell21 = 555000; // 5,550 EGP/g
+  const storeBuy21 = 553000; // 5,530 EGP/g
+  assert.ok(storeSell21 > storeBuy21);
+  const tradeIn = calcRow({ karat: 21, gross: "5", nonGold: "0.5" }, { 21: storeBuy21 }, true);
+  assert.equal(tradeIn.netGrams, 4.5);
+  assert.equal(tradeIn.valueMinor, Math.round(4.5 * storeBuy21));
+  const productMetal = calculateQuote({
+    currency: "EGP",
+    lines: [{
+      lineKey: "sell-check", productId: "p", variantId: "v", titleAr: "قطعة", titleEn: "Piece",
+      karat: 21, quantity: 1, grossMicroGrams: 5000, nonGoldMicroGrams: 500,
+      rateSellPerGramMinor: storeSell21, workmanshipType: "included", workmanshipValue: 0, stonesMinor: 0,
+    }],
+  });
+  assert.equal(productMetal.metalTotalMinor, Math.round(4.5 * storeSell21));
+  const pricesPage = fs.readFileSync("src/app/[market]/[locale]/prices/page.tsx", "utf8");
+  assert.ok(pricesPage.includes("السعر لو هتشتري من المحل"));
+  assert.ok(pricesPage.includes("السعر لو هتبيع للمحل"));
+  const gramaty = fs.readFileSync("src/services/gold/gramaty-provider.ts", "utf8");
+  assert.ok(gramaty.includes("sellMinor: Math.round(row.buy * 100)"));
+  assert.ok(gramaty.includes("buyMinor: Math.round(row.sell * 100)"));
+});
