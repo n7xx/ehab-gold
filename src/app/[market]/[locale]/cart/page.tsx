@@ -55,7 +55,7 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
 
   useEffect(() => {
     params.then((p) => {
-      setMCode(p.market === "sa" ? "sa" : "eg");
+      setMCode("eg"); // Egypt only
       setLocale(p.locale === "en" ? "en" : "ar");
     });
   }, [params]);

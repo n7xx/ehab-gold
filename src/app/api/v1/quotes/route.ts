@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createQuoteForLines } from "@/lib/store-service";
 import { generateOwnerToken, getOwnerToken, OWNER_COOKIE } from "@/lib/auth";
 import { durableMutation } from "@/lib/pg-sync";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 const QuoteSchema = z.object({
   items: z.array(
@@ -37,6 +38,7 @@ async function POST_handler(req: NextRequest) {
       setCookie = true;
     }
 
+    await getFreshRateSnapshot();
     const result = createQuoteForLines({
       ownerToken: owner,
       ...parsed.data,

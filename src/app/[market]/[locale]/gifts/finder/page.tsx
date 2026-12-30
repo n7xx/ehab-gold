@@ -1,4 +1,5 @@
 import { queryCatalog } from "@/lib/store-service";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { getLocale, getMarket } from "@/lib/format";
 import { ProductCard } from "@/components/ProductCard";
 
@@ -17,8 +18,9 @@ export default async function GiftsFinderPage({
   const loc = getLocale(lCode);
   const isAr = loc === "ar";
 
+  await refreshCatalogTables();
   const maxMinor = sp.maxPrice ? Number(sp.maxPrice) * 100 : 25000 * 100;
-  const all = queryCatalog({ market: m.code, availability: "in_stock", maxPriceMinor: maxMinor, limit: 120 }).items;
+  const all = queryCatalog({ availability: "in_stock", maxPriceMinor: maxMinor, limit: 120 }).items;
   // When size is unknown, prioritize chains, pendants, earrings, coins!
   const recommended = all.filter((i) =>
     ["necklaces", "pendants", "earrings", "bracelets", "coins", "bars"].includes(i.categorySlug)

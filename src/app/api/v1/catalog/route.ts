@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { queryCatalog } from "@/lib/store-service";
 import { CATALOG_REFRESH_TABLES, durableRead } from "@/lib/pg-sync";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 async function GET_handler(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
+  if (sp.get("market") && sp.get("market") !== "eg") {
+    return NextResponse.json({ code: "NOT_FOUND", message: "Egypt market only" }, { status: 404 });
+  }
+  await getFreshRateSnapshot();
   const result = queryCatalog({
-    market: sp.get("market") ?? "eg",
     q: sp.get("q") ?? undefined,
     category: sp.get("category") ?? undefined,
     karat: sp.get("karat") ? Number(sp.get("karat")) : undefined,

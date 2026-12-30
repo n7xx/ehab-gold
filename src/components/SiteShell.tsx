@@ -5,6 +5,7 @@ import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { BrandEmblem } from "./BrandEmblem";
 import { LangDirSync, SearchIsland, HeaderActions, MegaNav, MobileNav } from "./HeaderIslands";
 import { formatMarketTime, formatMoney, getMarket, type Locale, type MarketCode } from "@/lib/format";
+import { isSandboxRateSource, rateNumbersDisplayable } from "@/lib/gold-rate";
 
 interface TickerRate {
   sell_24_minor: number;
@@ -12,6 +13,7 @@ interface TickerRate {
   sell_18_minor: number;
   pound_sell_minor: number;
   status: string;
+  source_name?: string;
   recorded_at: string;
 }
 
@@ -31,11 +33,13 @@ export function SiteShell({
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
   const market = getMarket(marketCode);
-  const mul = market.rateMultiplierFromEgp;
-  const display24 = Math.round(rate.sell_24_minor * mul);
-  const display21 = Math.round(rate.sell_21_minor * mul);
-  const display18 = Math.round(rate.sell_18_minor * mul);
-  const displayPound = Math.round(rate.pound_sell_minor * mul);
+  const showRateNumbers = rateNumbersDisplayable({
+    source_name: rate.source_name ?? "",
+    status: rate.status as "live" | "stale" | "paused" | "demo",
+    recorded_at: rate.recorded_at,
+  });
+  const isSandboxRate = isSandboxRateSource(rate.source_name);
+  const unavailable = isAr ? "غير متاح حاليًا" : "Unavailable";
 
   return (
     <>
@@ -65,34 +69,36 @@ export function SiteShell({
       {/* Top Gold Price Ticker Bar */}
       <div className="price-ticker-bar">
         <div className="container price-ticker-inner">
-          <div className="ticker-items" aria-label={isAr ? "أسعار الذهب الاسترشادية" : "Indicative gold rates"}>
+          <div className="ticker-items" aria-label={isAr ? "أسعار الذهب في مصر" : "Egyptian gold rates"}>
             <span className="ticker-item">
               <span className={`ticker-status-dot ${rate.status === "live" ? "live" : "stale"}`} />
               <strong>
-                {rate.status === "paused"
-                  ? isAr ? "تسعير متوقف مؤقتًا" : "Rates Paused"
-                  : rate.status === "live"
-                    ? isAr ? "سعر السوق المصري • البيع للمستهلك" : "Egyptian market • Retail Sell"
-                    : rate.status === "stale"
-                      ? isAr ? "السعر قديم • جار التحديث" : "Stale • Refreshing"
-                      : isAr ? "سعر استرشادي • البيع للمستهلك" : "Indicative • Retail Sell"}
+                {isSandboxRate
+                  ? isAr ? "سعر اختبار Sandbox" : "Sandbox test rate"
+                  : !showRateNumbers
+                    ? isAr ? "سعر السوق غير متاح حاليًا" : "Market rate unavailable"
+                    : rate.status === "paused"
+                      ? isAr ? "تسعير متوقف مؤقتًا • آخر سعر معروف" : "Rates Paused • Last known"
+                      : rate.status === "live"
+                        ? isAr ? "سعر السوق المصري • البيع للمستهلك" : "Egyptian market • Retail Sell"
+                        : isAr ? "آخر سعر معروف • جار التحديث" : "Last known • Refreshing"}
               </strong>
             </span>
             <span className="ticker-item">
               <span className="ticker-karat">24K</span>
-              <bdi className="tabular">{formatMoney(display24, locale, market.currency)}</bdi>
+              <bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_24_minor, locale, market.currency) : unavailable}</bdi>
             </span>
             <span className="ticker-item">
               <span className="ticker-karat">21K</span>
-              <bdi className="tabular">{formatMoney(display21, locale, market.currency)}</bdi>
+              <bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_21_minor, locale, market.currency) : unavailable}</bdi>
             </span>
             <span className="ticker-item">
               <span className="ticker-karat">18K</span>
-              <bdi className="tabular">{formatMoney(display18, locale, market.currency)}</bdi>
+              <bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_18_minor, locale, market.currency) : unavailable}</bdi>
             </span>
             <span className="ticker-item">
               <span className="ticker-karat">{isAr ? "الجنيه" : "Coin"}</span>
-              <bdi className="tabular">{formatMoney(displayPound, locale, market.currency)}</bdi>
+              <bdi className="tabular">{showRateNumbers ? formatMoney(rate.pound_sell_minor, locale, market.currency) : unavailable}</bdi>
             </span>
           </div>
           <div className="ticker-meta">
@@ -239,20 +245,20 @@ export function SiteShell({
       <footer className="site-footer">
         <div className="container">
           <div className="footer-grid">
-            <div>
-              <div className="brand-mark mb-4">
+            <div className="footer-brand">
+              <div className="brand-mark footer-brand-mark">
                 <BrandEmblem size={40} />
                 <span className="brand-text">
                   <span className="brand-name-ar">قصر مجوهرات إيهاب وأخواته</span>
                   <span className="brand-name-en">EHAB GOLD PALACE</span>
                 </span>
               </div>
-              <p className="text-sm" style={{ maxWidth: 320, color: "#B8B0A2" }}>
+              <p className="footer-brand-text">
                 {isAr
                   ? "من فاترينة السيوف إلى يدك. تجربة شراء ذهب مصرية بشفافية الوزن الصافي وسعر الجرام والمصنعية وحجز آمن للقطع والمواعيد."
                   : "From El-Seyouf vitrine to your hand. Transparent net gold weight, direct karat rates, workmanship clarity, and safe showroom reservations."}
               </p>
-              <p className="text-xs" style={{ color: "#E2BF78" }}>
+              <p className="footer-branch">
                 {isAr ? "فرع السيوف — الإسكندرية • يوميًا 11 ص – 10 م (توقيت القاهرة)" : "El-Seyouf Branch — Alexandria • Daily 11 AM – 10 PM (Cairo Time)"}
               </p>
             </div>
@@ -291,14 +297,14 @@ export function SiteShell({
           </div>
 
           <div className="footer-bottom">
-            <span className="flex items-center gap-2">
+            <span className="footer-copy">
               <ShieldCheck size={15} color="#E2BF78" />
               {isAr
                 ? "© 2026 قصر مجوهرات إيهاب وأخواته — نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية"
                 : "© 2026 EHAB GOLD — Demonstration preview — no real payments are collected"}
             </span>
             <div className="flex items-center gap-4">
-              <Link href={`/${marketCode}/${isAr ? "en" : "ar"}`}>{isAr ? "English" : "العربية"}</Link>
+              <Link className="footer-lang" href={`/${marketCode}/${isAr ? "en" : "ar"}`}>{isAr ? "English" : "العربية"}</Link>
             </div>
           </div>
         </div>

@@ -6,6 +6,7 @@ import { createAtomicHold, createQuoteForLines } from "@/lib/store-service";
 import type { QuoteCalculation } from "@/lib/pricing";
 import { stripSecrets } from "@/lib/security";
 import { durableMutation, durableRead } from "@/lib/pg-sync";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 const CreateOrderSchema = z.object({
   quoteId: z.string().optional(),
@@ -105,6 +106,7 @@ async function POST_handler(req: NextRequest) {
     quoteId = q.id;
     rateSnapshotId = q.rate_snapshot_id;
   } else if (parsed.data.items && parsed.data.items.length > 0) {
+    await getFreshRateSnapshot();
     const fresh = createQuoteForLines({
       ownerToken: owner,
       items: parsed.data.items,

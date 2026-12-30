@@ -18,6 +18,7 @@
  * Without DATABASE_URL (isolated local development) SQLite runs standalone.
  */
 import { Pool } from "pg";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getDb } from "./db";
 import { ensurePostgresMigrated, postgresConfigured } from "./postgres";
 import { fromPgValue, toPgValue } from "./pg-value";
@@ -127,6 +128,30 @@ async function loadTables(
 ): Promise<number> {
   const db = getDb();
   let total = 0;
+  // A locally refreshed live rate whose Neon flush has not landed yet must
+  // never be erased by reloading an older/demo copy from Neon. Capture real
+  // local snapshots (and their source meta) before the overwrite below.
+  type RateRow = Record<string, unknown> & { id: string; recorded_at: string; is_active: number };
+  let localRealRates: RateRow[] = [];
+  let localGoldMeta: { value_json: string } | undefined;
+  if (tables.includes("rate_snapshots")) {
+    try {
+      localRealRates = db
+        .prepare(
+          `SELECT * FROM rate_snapshots
+           WHERE source_name IN ('gramaty', 'manual-admin') AND status = 'live'
+           ORDER BY recorded_at DESC, sequence_num DESC LIMIT 200`,
+        )
+        .all() as unknown as RateRow[];
+    } catch { localRealRates = []; }
+  }
+  if (tables.includes("settings")) {
+    try {
+      localGoldMeta = db
+        .prepare("SELECT value_json FROM settings WHERE key = 'gold_price_source'")
+        .get() as { value_json: string } | undefined;
+    } catch { localGoldMeta = undefined; }
+  }
   db.exec("PRAGMA foreign_keys = OFF;");
   try {
     db.exec("BEGIN;");
@@ -139,7 +164,11 @@ async function loadTables(
       if (!shared.length) continue;
       const missing = colInfo.filter((c) => !shared.includes(c.name) && c.notnull && c.dflt_value === null);
       const insertCols = [...shared, ...missing.map((c) => c.name)];
-      const res = await client.query(`SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}"`);
+      const res = await client.query(
+        table === "rate_snapshots"
+          ? `SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}" ORDER BY recorded_at DESC, sequence_num DESC LIMIT 200`
+          : `SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}"`,
+      );
       db.prepare(`DELETE FROM ${table}`).run();
       if (!res.rows.length) continue;
       const stmt = db.prepare(
@@ -169,6 +198,59 @@ async function loadTables(
   // Loading is not a local change: never flush the just-loaded copy back
   // over Neon (that would erase rows other instances wrote meanwhile).
   clearTrackedChanges(tables);
+  if (localRealRates.length) {
+    const loadedIds = new Set(
+      (db.prepare("SELECT id FROM rate_snapshots").all() as { id: string }[]).map((r) => r.id),
+    );
+    const loadedActive = db
+      .prepare("SELECT id, recorded_at, source_name FROM rate_snapshots WHERE is_active = 1 ORDER BY recorded_at DESC, sequence_num DESC LIMIT 1")
+      .get() as { id: string; recorded_at: string; source_name: string } | undefined;
+    const newestLocal = localRealRates[0];
+    const localIsNewer =
+      !loadedActive ||
+      (loadedActive.source_name !== "gramaty" && loadedActive.source_name !== "manual-admin") ||
+      newestLocal.recorded_at > loadedActive.recorded_at;
+    const cols = (db.prepare("PRAGMA table_info(rate_snapshots)").all() as { name: string }[]).map((c) => c.name);
+    const restoredIds: string[] = [];
+    for (const row of localRealRates) {
+      if (loadedIds.has(row.id)) continue;
+      const values = cols.map((c) =>
+        c === "is_active" ? (localIsNewer && row.id === newestLocal.id ? 1 : 0) : row[c],
+      );
+      if (localIsNewer && row.id === newestLocal.id) {
+        db.prepare("UPDATE rate_snapshots SET is_active = 0 WHERE is_active = 1").run();
+      }
+      db.prepare(
+        `INSERT OR REPLACE INTO rate_snapshots (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`,
+      ).run(...(values as never[]));
+      restoredIds.push(row.id);
+    }
+    if (localIsNewer && loadedIds.has(newestLocal.id) && loadedActive?.id !== newestLocal.id) {
+      db.prepare("UPDATE rate_snapshots SET is_active = 0 WHERE is_active = 1").run();
+      db.prepare("UPDATE rate_snapshots SET is_active = 1 WHERE id = ?").run(newestLocal.id);
+      restoredIds.push(newestLocal.id);
+    }
+    // Restored rows are genuine local changes: the dirty triggers recorded
+    // them after clearTrackedChanges, so the next flush persists them.
+    void restoredIds;
+    // Keep the source meta that belongs to the preserved live rate.
+    if (localIsNewer && localGoldMeta && tables.includes("settings")) {
+      const loadedMeta = db
+        .prepare("SELECT value_json FROM settings WHERE key = 'gold_price_source'")
+        .get() as { value_json: string } | undefined;
+      const parseTs = (v?: string) => {
+        try {
+          const o = JSON.parse(v ?? "{}") as { checkedAt?: string; fetchedAt?: string };
+          return o.checkedAt ?? o.fetchedAt ?? "";
+        } catch { return ""; }
+      };
+      if (parseTs(localGoldMeta.value_json) > parseTs(loadedMeta?.value_json)) {
+        db.prepare(
+          "INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('gold_price_source', ?, ?)",
+        ).run(localGoldMeta.value_json, new Date().toISOString());
+      }
+    }
+  }
   return total;
 }
 
@@ -268,12 +350,17 @@ export async function flushToPostgres(force = false): Promise<boolean> {
               if (row) rows.push(row);
             }
           }
+          if (table === "rate_snapshots") {
+            // Deactivate the previous active row before inserting the new
+            // active one, or Neon's one-active-rate index rejects the flush.
+            rows.sort((a, b) => Number(a.is_active ?? 0) - Number(b.is_active ?? 0));
+          }
           const names = shared.map((m) => `"${m.column}"`).join(",");
           const nonPk = shared.filter((m) => !pks.includes(m.column));
           const conflict = pks.length && nonPk.length
             ? `ON CONFLICT (${pks.map((c) => `"${c}"`).join(",")}) DO UPDATE SET ${nonPk.map((m) => `"${m.column}" = EXCLUDED."${m.column}"`).join(",")}`
             : "ON CONFLICT DO NOTHING";
-          const chunkSize = Math.max(1, Math.floor(60000 / shared.length));
+          const chunkSize = table === "rate_snapshots" ? 1 : Math.max(1, Math.floor(60000 / shared.length));
           for (let i = 0; i < rows.length; i += chunkSize) {
             const chunk = rows.slice(i, i + chunkSize);
             const values: unknown[] = [];
@@ -350,13 +437,31 @@ export async function flushPostgresNow(): Promise<void> {
   await flushToPostgres();
 }
 
-/** Serialize durable boundaries inside one instance. */
+/** Serialize durable boundaries inside one instance (reentrant: a price
+ * refresh inside a durable mutation must not deadlock on its own boundary). */
 let boundaryChain: Promise<unknown> = Promise.resolve();
+const boundaryContext = new AsyncLocalStorage<boolean>();
 function serialized<T>(fn: () => Promise<T>): Promise<T> {
-  const run = boundaryChain.then(fn, fn);
+  if (boundaryContext.getStore()) return fn();
+  const run = boundaryChain.then(
+    () => boundaryContext.run(true, fn),
+    () => boundaryContext.run(true, fn),
+  );
   boundaryChain = run.then(() => undefined, () => undefined);
   return run;
 }
+
+export function isInsideSerializedBoundary(): boolean {
+  return Boolean(boundaryContext.getStore());
+}
+
+/** Run work inside the same serialized durable boundary. */
+export function runSerializedBoundary<T>(fn: () => Promise<T>): Promise<T> {
+  return serialized(fn);
+}
+
+/** Tables a gold-price refresh reads/writes. */
+export const RATE_REFRESH_TABLES = ["rate_snapshots", "settings"];
 
 /** Tables the storefront catalog/search/product pages read. */
 export const CATALOG_REFRESH_TABLES = [
@@ -377,14 +482,24 @@ export const CATALOG_REFRESH_TABLES = [
  * boundaries so it never replaces tables under an in-flight mutation.
  */
 export async function refreshCatalogTables(): Promise<void> {
-  if (!postgresConfigured()) return;
   await serialized(async () => {
-    try {
-      await refreshTablesFromPostgres(CATALOG_REFRESH_TABLES);
-    } catch (err) {
-      console.error("catalog refresh failed", err);
+    if (postgresConfigured()) {
+      try {
+        await refreshTablesFromPostgres(CATALOG_REFRESH_TABLES);
+      } catch (err) {
+        console.error("catalog refresh failed", err);
+      }
     }
   });
+  // Catalog/product/bridal prices must use the same live Egyptian rate.
+  // This runs OUTSIDE the serialized boundary: joining an in-flight refresh
+  // whose own boundary sections are queued behind this one would deadlock.
+  try {
+    const { getFreshRateSnapshot } = await import("@/services/gold/price-refresh");
+    await getFreshRateSnapshot();
+  } catch (err) {
+    console.error("gold rate refresh failed", err);
+  }
 }
 
 export interface DurableOptions {

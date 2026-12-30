@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, newId, nowIso, toPlain, withTx, writeAudit } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { getActiveRateSnapshot, setSetting } from "@/lib/store-service";
-import { durableMutation } from "@/lib/pg-sync";
+import { RATE_REFRESH_TABLES, durableMutation } from "@/lib/pg-sync";
 
 async function POST_handler(req: NextRequest) {
   const user = await getSessionUser();
@@ -105,8 +105,8 @@ async function POST_handler(req: NextRequest) {
       prop.sell_18_minor, prop.buy_18_minor,
       prop.sell_14_minor, prop.buy_14_minor,
       prop.sell_21_minor * 8, prop.buy_21_minor * 8,
-      prev.ounce_usd_cents,
-      prev.sequence_num + 1,
+      1,
+      (tx.prepare("SELECT COALESCE(MAX(sequence_num),0) AS m FROM rate_snapshots").get() as { m: number }).m + 1,
       now
     );
     tx.prepare("UPDATE rate_proposals SET status = 'approved', approved_by = ? WHERE id = ?").run(user!.id, prop.id);
@@ -128,5 +128,5 @@ async function POST_handler(req: NextRequest) {
 }
 
 export async function POST(...args: Parameters<typeof POST_handler>) {
-  return durableMutation(() => POST_handler(...args));
+  return durableMutation(() => POST_handler(...args), { refreshTables: [...RATE_REFRESH_TABLES, "rate_proposals"] });
 }

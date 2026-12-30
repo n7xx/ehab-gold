@@ -1,7 +1,7 @@
 /**
  * Deterministic Seed Generator for EHAB GOLD (Section 24).
  * Produces EXACTLY 120 catalog designs across 11 categories, real physical units,
- * edge cases, promotions, policies, learn articles, demo accounts, and rate history.
+ * edge cases, promotions, policies, learn articles, demo accounts, and a demo rate placeholder (no fabricated history).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -329,52 +329,31 @@ export function runSeed(opts: { forceReset?: boolean } = {}) {
     }
   }
 
-  // 4. Rate Snapshots (historical series + active snapshot with exact 4,000 EGP/g 21K sell rate!)
+  // 4. Rate snapshot placeholder ONLY. No fabricated price history: real
+  // history comes from Gramaty refreshes / approved manual rates. This
+  // single demo row keeps local catalog math deterministic; it is labelled
+  // demo, hidden as a market price, excluded from history, and production
+  // quotes are blocked until a real Egyptian rate is stored.
   const insRate = db.prepare(`
     INSERT INTO rate_snapshots
     (id, market_code, currency, source_name, status, sell_24_minor, buy_24_minor, sell_21_minor, buy_21_minor, sell_18_minor, buy_18_minor, sell_14_minor, buy_14_minor, pound_sell_minor, pound_buy_minor, ounce_usd_cents, sequence_num, is_active, recorded_at)
     VALUES (?, 'eg', 'EGP', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-
-  const base21Sell = 400000; // 4,000.00 EGP/g — matches Section 11 test example verbatim!
-  const offsets = [
-    -18000, -16500, -15000, -12000, -11000, -9000, -10500, -8000, -7200, -5500,
-    -6000, -4500, -3200, -2800, -1500, -2100, -1000, -500, 0,
-  ];
-  offsets.forEach((delta, idx) => {
-    const isLast = idx === offsets.length - 1;
-    const sell21 = base21Sell + delta;
-    const buy21 = sell21 - 4000; // 40 EGP spread
-    const sell24 = Math.round((sell21 * 24) / 21);
-    const buy24 = sell24 - 4500;
-    const sell18 = Math.round((sell21 * 18) / 21);
-    const buy18 = sell18 - 3500;
-    const sell14 = Math.round((sell21 * 14) / 21);
-    const buy14 = sell14 - 3000;
-    const poundSell = sell21 * 8;
-    const poundBuy = buy21 * 8;
-    const hoursAgo = (offsets.length - 1 - idx) * (idx < 10 ? 36 : 4);
-    const ts = new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString();
-    insRate.run(
-      isLast ? "rate_active_demo" : `rate_hist_${idx + 1}`,
-      "بيانات تسعير تجريبية — قصر إيهاب",
-      "demo",
-      sell24,
-      buy24,
-      sell21,
-      buy21,
-      sell18,
-      buy18,
-      sell14,
-      buy14,
-      poundSell,
-      poundBuy,
-      268500 + Math.round(delta / 2),
-      idx + 1,
-      isLast ? 1 : 0,
-      ts
-    );
-  });
+  const demoSell21 = 400000; // placeholder for local math only, never a market price
+  insRate.run(
+    "rate_active_demo",
+    "demo-placeholder",
+    "demo",
+    Math.round((demoSell21 * 24) / 21), Math.round((demoSell21 * 24) / 21) - 4500,
+    demoSell21, demoSell21 - 4000,
+    Math.round((demoSell21 * 18) / 21), Math.round((demoSell21 * 18) / 21) - 3500,
+    Math.round((demoSell21 * 14) / 21), Math.round((demoSell21 * 14) / 21) - 3000,
+    demoSell21 * 8, (demoSell21 - 4000) * 8,
+    1, // no ounce price is provided by the source; UI hides it
+    1,
+    1,
+    now
+  );
 
   // 5. Promotions
   const insPromo = db.prepare(`

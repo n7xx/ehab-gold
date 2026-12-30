@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { generateBridalSuggestions } from "@/lib/store-service";
 import { durableMutation } from "@/lib/pg-sync";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 const Schema = z.object({
   budgetEgp: z.number().min(5000).max(5000000),
@@ -16,6 +17,7 @@ async function POST_handler(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ code: "VALIDATION_ERROR", details: parsed.error.flatten() }, { status: 422 });
   }
+  await getFreshRateSnapshot();
   const suggestions = generateBridalSuggestions({
     budgetMinor: Math.round(parsed.data.budgetEgp * 100),
     priorities: parsed.data.priorities,

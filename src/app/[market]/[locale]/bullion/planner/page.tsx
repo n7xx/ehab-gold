@@ -1,4 +1,5 @@
 import { queryCatalog } from "@/lib/store-service";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { getLocale, getMarket } from "@/lib/format";
 import { BullionPlannerClient } from "@/components/BullionPlannerClient";
 
@@ -13,8 +14,9 @@ export default async function BullionPlannerPage({
   const market = getMarket(mCode);
   const locale = getLocale(lCode);
   const isAr = locale === "ar";
-  const bars = queryCatalog({ market: market.code, category: "bars", availability: "in_stock", limit: 20 }).items;
-  const coins = queryCatalog({ market: market.code, category: "coins", availability: "in_stock", limit: 20 }).items;
+  await refreshCatalogTables();
+  const bars = queryCatalog({ category: "bars", availability: "in_stock", limit: 20 }).items;
+  const coins = queryCatalog({ category: "coins", availability: "in_stock", limit: 20 }).items;
 
   return (
     <div className="container section-tight">

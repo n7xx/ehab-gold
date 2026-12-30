@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getActiveRateSnapshot } from "@/lib/store-service";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
+import { rateNumbersDisplayable } from "@/lib/gold-rate";
 import { formatMoney, getLocale } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export default async function PricingMethodologyPage({
   const { market, locale: lCode } = await params;
   const locale = getLocale(lCode);
   const isAr = locale === "ar";
-  const rate = getActiveRateSnapshot();
+  const rate = await getFreshRateSnapshot();
 
   return (
     <div className="container section-tight" style={{ maxWidth: 920 }}>
@@ -52,9 +53,13 @@ remaining_due = payable - settled_deposits_applied`}
       <div className="panel-ivory">
         <h2 style={{ fontSize: "1.2rem" }}>{isAr ? "مثال اختبار افتراضي (Section 11)" : "Reference Test Calculation"}</h2>
         <p className="text-sm text-secondary">
-          {isAr
-            ? `السعر الحالي للعرض (عيار 21): ${formatMoney(rate.sell_21_minor, locale)}/جم`
-            : `Current indicative 21K rate: ${formatMoney(rate.sell_21_minor, locale)}/g`}
+          {!rateNumbersDisplayable(rate)
+            ? isAr
+              ? "سعر السوق المصري الحقيقي غير متاح حاليًا. المثال التالي افتراضي لشرح المعادلة فقط وليس سعر سوق."
+              : "The real Egyptian market rate is unavailable. The example below is hypothetical, for the formula only."
+            : isAr
+              ? `سعر السوق المصري الحالي (عيار 21): ${formatMoney(rate.sell_21_minor, locale)}/جم. المثال التالي افتراضي لشرح المعادلة.`
+              : `Current Egyptian market 21K rate: ${formatMoney(rate.sell_21_minor, locale)}/g. The example below is hypothetical.`}
         </p>
         <div className="flex-col gap-2 text-sm">
           <div className="flex justify-between"><span>خاتم 21 (إجمالي 5.20 جم − فصوص 0.20 جم = 5.00 جم خاضع للتسعير × 4,000)</span><bdi className="tabular font-semibold">20,000 ج.م</bdi></div>

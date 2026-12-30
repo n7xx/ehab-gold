@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { TrendingUp, AlertCircle, Calculator, Bell } from "lucide-react";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
-import { getRateHistory, queryCatalog } from "@/lib/store-service";
+import { getGoldPriceSourceMeta, getRateHistory, queryCatalog } from "@/lib/store-service";
+import {
+  GOLD_MARKET_HOURS_AR,
+  GOLD_MARKET_HOURS_EN,
+  isSandboxRateSource,
+  rateFreshness,
+  rateNumbersDisplayable,
+  rateProvidesOunce,
+} from "@/lib/gold-rate";
 import { formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
 import { PriceAlertForm } from "@/components/PriceAlertForm";
 
@@ -17,16 +25,20 @@ export default async function PricesPage({
   const locale = getLocale(lCode);
   const isAr = locale === "ar";
   const base = `/${market.code}/${locale}`;
-  const mul = market.rateMultiplierFromEgp;
 
   const rate = await getFreshRateSnapshot();
+  const meta = getGoldPriceSourceMeta();
   const history = getRateHistory(24);
-  const bars = queryCatalog({ market: market.code, category: "bars", limit: 3 }).items;
+  const bars = queryCatalog({ category: "bars", limit: 3 }).items;
+  const showNumbers = rateNumbersDisplayable(rate);
+  const freshness = rateFreshness(rate);
+  const checkedAt = meta?.checkedAt ?? rate.recorded_at;
+  const priceChangedAt = meta?.priceChangedAt ?? null;
 
   // Build crisp SVG sparkline polyline from actual DB history (never fabricate missing points)
-  const vals = history.map((h) => h.sell_21_minor * mul);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
+  const vals = history.map((h) => h.sell_21_minor);
+  const minV = vals.length ? Math.min(...vals) : 0;
+  const maxV = vals.length ? Math.max(...vals) : 0;
   const range = Math.max(1, maxV - minV);
   const svgW = 680;
   const svgH = 180;
@@ -34,13 +46,13 @@ export default async function PricesPage({
   const points = history
     .map((h, i) => {
       const x = pad + (i / Math.max(1, history.length - 1)) * (svgW - pad * 2);
-      const y = svgH - pad - ((h.sell_21_minor * mul - minV) / range) * (svgH - pad * 2);
+      const y = svgH - pad - ((h.sell_21_minor - minV) / range) * (svgH - pad * 2);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
 
   const first = history[0];
-  const changeMinor = first ? (rate.sell_21_minor - first.sell_21_minor) * mul : 0;
+  const changeMinor = first && history.length > 1 ? rate.sell_21_minor - first.sell_21_minor : 0;
 
   const rows = [
     { labelAr: "عيار 24 (جرام — 999.9)", labelEn: "24K Fine Gold (g)", sell: rate.sell_24_minor, buy: rate.buy_24_minor, karat: 24 },
@@ -62,31 +74,59 @@ export default async function PricesPage({
               <a href="https://gramaty.app/prices" target="_blank" rel="noopener noreferrer">
                 {isAr ? "جراماتي (gramaty.app)" : "Gramaty (gramaty.app)"}
               </a>
+            ) : rate.source_name === "manual-admin" ? (
+              isAr ? "سعر معتمد من إدارة قصر إيهاب" : "Approved Ehab Gold manual rate"
+            ) : isSandboxRateSource(rate.source_name) ? (
+              isAr ? "بيانات اختبار Sandbox" : "Sandbox test fixture"
             ) : (
-              rate.source_name
+              isAr ? "غير متاح حاليًا" : "Currently unavailable"
             )}
-            {isAr
-              ? ` • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} • توقيت القاهرة`
-              : ` • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} Cairo time`}
+            {showNumbers
+              ? isAr
+                ? ` • آخر فحص: ${formatMarketTime(checkedAt, locale, market.timezone)} بتوقيت القاهرة`
+                : ` • Last checked: ${formatMarketTime(checkedAt, locale, market.timezone)} Cairo time`
+              : isAr
+                ? " • لا يوجد سعر سوق حقيقي حديث لعرضه الآن"
+                : " • No recent real market rate to display right now"}
+            {showNumbers && priceChangedAt
+              ? isAr
+                ? ` • آخر تغير للسعر: ${formatMarketTime(priceChangedAt, locale, market.timezone)}`
+                : ` • Price last changed: ${formatMarketTime(priceChangedAt, locale, market.timezone)}`
+              : ""}
+            {isAr ? ` • ساعات السوق: ${GOLD_MARKET_HOURS_AR}` : ` • Market hours: ${GOLD_MARKET_HOURS_EN}`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className={`badge ${rate.status === "paused" ? "badge-burgundy" : "badge-gold"}`}>
-            {rate.status === "paused" ? (isAr ? "متوقف مؤقتًا" : "Paused") : rate.status === "stale" ? (isAr ? "السعر قديم، جار التحديث" : "Stale, refreshing") : rate.status === "live" ? (isAr ? "سعر السوق المصري مباشر" : "Live Egyptian market") : (isAr ? "سعر استرشادي" : "Indicative ratenstration")}
+          <span className={`badge ${freshness === "paused" || freshness === "demo" ? "badge-burgundy" : "badge-gold"}`}>
+            {freshness === "sandbox"
+              ? isAr ? "سعر اختبار Sandbox" : "Sandbox test rate"
+              : freshness === "demo"
+                ? isAr ? "السعر غير متاح" : "Rate unavailable"
+                : freshness === "paused"
+                  ? isAr ? "متوقف مؤقتًا • آخر سعر معروف" : "Paused • Last known"
+                  : freshness === "stale"
+                    ? isAr ? "آخر سعر معروف • خارج ساعات التحديث أو جار التحديث" : "Last known • Outside update hours or refreshing"
+                    : isAr ? "سعر السوق المصري مباشر" : "Live Egyptian market"}
           </span>
-          <span className="badge badge-neutral">
-            {isAr ? "الأونصة العالمية:" : "Global Oz:"} <bdi className="tabular">${(rate.ounce_usd_cents / 100).toFixed(0)}</bdi>
-          </span>
+          {rateProvidesOunce(rate.source_name) ? (
+            <span className="badge badge-neutral">
+              {isAr ? "الأونصة العالمية:" : "Global Oz:"} <bdi className="tabular">${(rate.ounce_usd_cents / 100).toFixed(0)}</bdi>
+            </span>
+          ) : null}
         </div>
       </div>
 
-      {rate.status === "paused" && (
+      {(rate.status === "paused" || !showNumbers) && (
         <div className="callout callout-error mb-6">
           <AlertCircle size={18} />
           <span>
-            {isAr
-              ? "تم إيقاف التسعير مؤقتًا من الإدارة. المعروض آخر سعر معروف، ويُمنع إصدار عروض شراء جديدة حتى استئناف التحديث."
-              : "Pricing is temporarily paused. Last known rates shown; new checkout quotes are paused."}
+            {!showNumbers
+              ? isAr
+                ? "لا يوجد سعر سوق مصري حقيقي حديث متاح الآن، فلا نعرض أرقامًا تجريبية. عروض الشراء متوقفة حتى يصل سعر حقيقي حديث."
+                : "No recent real Egyptian market rate is available, so no placeholder numbers are shown. Checkout quotes stay paused until a real rate arrives."
+              : isAr
+                ? "تم إيقاف التسعير مؤقتًا من الإدارة. المعروض آخر سعر معروف، ويُمنع إصدار عروض شراء جديدة حتى استئناف التحديث."
+                : "Pricing is temporarily paused. Last known rates shown; new checkout quotes are paused."}
           </span>
         </div>
       )}
@@ -107,10 +147,10 @@ export default async function PricesPage({
               <tr key={r.labelEn}>
                 <td className="font-semibold">{isAr ? r.labelAr : r.labelEn}</td>
                 <td className="tabular font-bold" style={{ fontSize: "1.12rem" }}>
-                  <bdi>{formatMoney(Math.round(r.sell * mul), locale, market.currency)}</bdi>
+                  <bdi>{showNumbers ? formatMoney(r.sell, locale, market.currency) : isAr ? "غير متاح" : "Unavailable"}</bdi>
                 </td>
                 <td className="tabular text-secondary">
-                  <bdi>{formatMoney(Math.round(r.buy * mul), locale, market.currency)}</bdi>
+                  <bdi>{showNumbers ? formatMoney(r.buy, locale, market.currency) : isAr ? "غير متاح" : "Unavailable"}</bdi>
                 </td>
                 <td>
                   <Link href={`${base}/shop?karat=${r.karat}`} className="btn btn-outline btn-sm">
@@ -128,19 +168,35 @@ export default async function PricesPage({
         <div className="panel">
           <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
             <div>
-              <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مسار سعر عيار 21" : "21K Rate Trend (Demonstration Series)"}</h2>
+              <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مسار سعر عيار 21 الحقيقي" : "21K Real Rate Trend"}</h2>
               <span className="text-xs text-muted">{isAr ? "لا نملأ فجوات البيانات بأسعار مختلقة" : "No fabricated gap interpolation"}</span>
             </div>
-            <span className="badge badge-emerald tabular">
-              <TrendingUp size={13} />
-              {changeMinor >= 0 ? "+" : ""}{formatMoney(Math.round(changeMinor), locale, market.currency)}
-            </span>
+            {history.length > 1 ? (
+              <span className="badge badge-emerald tabular">
+                <TrendingUp size={13} />
+                {changeMinor >= 0 ? "+" : ""}{formatMoney(changeMinor, locale, market.currency)}
+              </span>
+            ) : null}
           </div>
+          {history.length === 0 ? (
+            <p className="text-sm text-secondary">
+              {isAr
+                ? "لا يوجد تاريخ أسعار حقيقي مسجل بعد. سيظهر المسار هنا بعد أول تحديثات حقيقية من المصدر."
+                : "No real price history recorded yet. The trend will appear after the first real source updates."}
+            </p>
+          ) : history.length === 1 ? (
+            <p className="text-sm text-secondary">
+              {isAr
+                ? `نقطة حقيقية واحدة مسجلة حتى الآن: عيار 21 بسعر ${formatMoney(history[0].sell_21_minor, locale, market.currency)} في ${formatMarketTime(history[0].recorded_at, locale, market.timezone)}.`
+                : `One real point recorded so far: 21K at ${formatMoney(history[0].sell_21_minor, locale, market.currency)} on ${formatMarketTime(history[0].recorded_at, locale, market.timezone)}.`}
+            </p>
+          ) : (
+          <>
           <svg viewBox={`0 0 ${svgW} ${svgH}`} style={{ width: "100%", height: "auto", background: "var(--ivory)", borderRadius: 4, border: "1px solid var(--border)" }} role="img" aria-label="21K gold trend chart">
             <polyline fill="none" stroke="#79531D" strokeWidth="2.5" points={points} />
             {history.map((h, i) => {
               const x = pad + (i / Math.max(1, history.length - 1)) * (svgW - pad * 2);
-              const y = svgH - pad - ((h.sell_21_minor * mul - minV) / range) * (svgH - pad * 2);
+              const y = svgH - pad - ((h.sell_21_minor - minV) / range) * (svgH - pad * 2);
               return <circle key={h.id} cx={x} cy={y} r={i === history.length - 1 ? 5 : 2.5} fill={i === history.length - 1 ? "#17634C" : "#E2BF78"} />;
             })}
           </svg>
@@ -157,13 +213,15 @@ export default async function PricesPage({
                   {history.slice(-8).reverse().map((h) => (
                     <tr key={h.id}>
                       <td className="text-xs">{formatMarketTime(h.recorded_at, locale, market.timezone)}</td>
-                      <td className="tabular font-semibold">{formatMoney(Math.round(h.sell_21_minor * mul), locale, market.currency)}</td>
+                      <td className="tabular font-semibold">{formatMoney(h.sell_21_minor, locale, market.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </details>
+          </>
+          )}
         </div>
 
         {/* Why is ring price different from gram rate? */}

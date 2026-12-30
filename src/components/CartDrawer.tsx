@@ -35,7 +35,7 @@ export function CartDrawer({
   const [removed, setRemoved] = useState<DrawerLine | null>(null);
   const [loading, setLoading] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const market = typeof window !== "undefined" && window.location.pathname.startsWith("/sa/") ? "sa" : "eg";
+  const market = "eg"; // Egypt only
   const base = `/${market}/${locale}`;
 
   const load = useCallback(async () => {

@@ -242,7 +242,7 @@ export function BridalBuilderClient({
   };
 
   return (
-    <div className="container section-tight">
+    <div className="container section-tight bridal-page">
       <div className="section-header">
         <div>
           <span className="eyebrow">{isAr ? "التجربة الرئيسية • قصر إيهاب" : "Signature Builder"}</span>
@@ -259,9 +259,15 @@ export function BridalBuilderClient({
         </button>
       </div>
 
+      {initialCatalog.some((i) => i.rateStatus === "demo") && (
+        <div className="callout callout-error mb-6" role="status">
+          {isAr ? "سعر السوق غير متاح حاليًا، فأسعار التشكيلات غير معروضة كأسعار شراء. حاولي بعد تحديث السوق." : "Live market pricing is unavailable, so suite totals are not purchase prices right now."}
+        </div>
+      )}
+
       {/* Controls Bar */}
-      <div className="panel mb-6 no-print">
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 20 }}>
+      <div className="panel bridal-controls no-print">
+        <div className="bridal-controls-grid">
           <div className="field">
             <label className="field-label" htmlFor="bridal-budget">
               {isAr ? "الميزانية المستهدفة (ج.م)" : "Target Budget (EGP)"}
@@ -269,7 +275,7 @@ export function BridalBuilderClient({
             <input
               id="bridal-budget"
               type="number"
-              className="input tabular font-bold"
+              className="input tabular bridal-budget-input" inputMode="numeric"
               value={budgetEgp}
               min={10000}
               step={5000}
@@ -278,8 +284,8 @@ export function BridalBuilderClient({
           </div>
 
           <div className="field">
-            <label className="field-label">{isAr ? "الذوق المفضل" : "Preferred Style"}</label>
-            <select className="select" value={taste} onChange={(e) => setTaste(e.target.value as typeof taste)}>
+            <label className="field-label" htmlFor="bridal-taste">{isAr ? "الذوق المفضل" : "Preferred Style"}</label>
+            <select id="bridal-taste" className="select" value={taste} onChange={(e) => setTaste(e.target.value as typeof taste)}>
               <option value="classic">{isAr ? "كلاسيك أنيق" : "Classic"}</option>
               <option value="oriental">{isAr ? "نقوش شرقية" : "Oriental Filigree"}</option>
               <option value="soft">{isAr ? "ناعم يومي" : "Soft & Minimal"}</option>
@@ -288,22 +294,23 @@ export function BridalBuilderClient({
             </select>
           </div>
 
-          <div className="field" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="btn btn-dark" disabled={busy} onClick={regenerate}>
+          <div className="field bridal-regen">
+            <button type="button" className="btn btn-dark bridal-regen-btn" disabled={busy} onClick={regenerate}>
               <Sparkles size={16} />
               {isAr ? "أعيدي توليد 3 تشكيلات" : "Regenerate 3 Proposals"}
             </button>
           </div>
         </div>
 
-        <div className="mt-4">
-          <div className="text-xs text-muted mb-2">{isAr ? "القطع الأساسية المطلوبة:" : "Essential Pieces:"}</div>
+        <div className="bridal-priorities">
+          <div className="bridal-priorities-label">{isAr ? "القطع الأساسية المطلوبة:" : "Essential Pieces:"}</div>
           <div className="tab-pills">
             {(Object.keys(CAT_LABELS) as BridalCat[]).map((cat) => (
               <button
                 key={cat}
                 type="button"
-                className={`tab-pill ${priorities.includes(cat) ? "active" : ""}`}
+                aria-pressed={priorities.includes(cat)}
+                className={`tab-pill bridal-priority ${priorities.includes(cat) ? "active" : ""}`}
                 onClick={() => togglePriority(cat)}
               >
                 {isAr ? CAT_LABELS[cat][0] : CAT_LABELS[cat][1]}
@@ -314,73 +321,65 @@ export function BridalBuilderClient({
       </div>
 
       {/* Proposal Switcher */}
-      <div className="flex gap-3 flex-wrap mb-6 no-print">
+      <div className="bridal-proposals no-print">
         {suggestions.map((sg) => (
           <button
             key={sg.key}
             type="button"
-            className="panel"
-            style={{
-              flex: 1,
-              minWidth: 230,
-              textAlign: "start",
-              cursor: "pointer",
-              padding: 16,
-              borderColor: activeKey === sg.key ? "var(--gold-dark)" : "var(--border)",
-              background: activeKey === sg.key ? "var(--ivory-deep)" : "var(--white)",
-            }}
+            aria-pressed={activeKey === sg.key}
+            className={`bridal-proposal ${activeKey === sg.key ? "is-active" : ""}`}
             onClick={() => {
               setActiveKey(sg.key);
               setBoardItems(sg.items);
             }}
           >
-            <div className="font-bold text-sm">{isAr ? sg.titleAr : sg.titleEn}</div>
-            <div className="text-xs text-secondary mt-2">{isAr ? sg.reasonAr : sg.reasonEn}</div>
-            <div className="tabular font-bold mt-2 text-gold">{formatMoney(sg.totalMinor, locale)}</div>
+            <span className="bridal-proposal-title">{isAr ? sg.titleAr : sg.titleEn}</span>
+            <span className="bridal-proposal-reason">{isAr ? sg.reasonAr : sg.reasonEn}</span>
+            <bdi className="tabular price-nowrap bridal-proposal-price">{formatMoney(sg.totalMinor, locale)}</bdi>
           </button>
         ))}
       </div>
 
       {/* Main Board + Sticky Summary */}
-      <div className="split-layout">
+      <div className="split-layout bridal-layout">
         <div>
-          <h2 style={{ fontSize: "1.3rem", marginBottom: 14 }}>
+          <h2 className="bridal-board-title">
             {isAr ? `لوحة الاختيار (${boardItems.length} قطع)` : `Your Suite Board (${boardItems.length} pieces)`}
           </h2>
-          <div className="flex-col gap-3">
+          <div className="bridal-board">
             {boardItems.map((it) => {
               const pinned = Boolean(pinnedIds[it.id]);
               return (
                 <div
                   key={it.id}
-                  className="panel flex items-center justify-between gap-4 flex-wrap"
-                  style={{ padding: 16, borderColor: pinned ? "var(--gold-dark)" : "var(--border)" }}
+                  className={`panel bridal-item ${pinned ? "is-pinned" : ""}`}
                 >
-                  <div className="flex items-center gap-4" style={{ minWidth: 240, flex: 1 }}>
+                  <div className="bridal-item-main">
                     <Image
                       src={it.imageUrl}
                       alt={isAr ? it.nameAr : it.nameEn}
-                      style={{ width: 84, height: 100, objectFit: "cover", borderRadius: 2, background: "var(--ivory-deep)" }}
+                      className="bridal-item-img"
                      width={84} height={100} />
                     <div>
-                      <span className="text-xs text-muted">
+                      <span className="bridal-item-meta">
                         {isAr ? CAT_LABELS[it.categorySlug as BridalCat]?.[0] ?? it.categorySlug : it.categorySlug} • {it.karat}K
                       </span>
-                      <div className="font-bold">{isAr ? it.nameAr : it.nameEn}</div>
-                      <div className="text-sm text-secondary mt-1">
+                      <div className="bridal-item-name">{isAr ? it.nameAr : it.nameEn}</div>
+                      <div className="bridal-item-price-line">
                         <bdi className="tabular">{formatGrams(it.billableMicroGrams, locale)}</bdi> •{" "}
-                        <bdi className="tabular font-bold text-gold">{formatMoney(it.priceMinor, locale)}</bdi>
+                        <bdi className="tabular price-nowrap bridal-item-price">{formatMoney(it.priceMinor, locale)}</bdi>
                       </div>
-                      <div className="text-xs text-emerald mt-1">
+                      <div className="bridal-item-availability">
                         {isAr ? "متاحة بالسيوف" : "In stock • El-Seyouf"}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex gap-2 no-print flex-wrap">
+                  <div className="bridal-item-actions no-print">
                     <button
                       type="button"
-                      className={`btn btn-sm ${pinned ? "btn-dark" : "btn-outline"}`}
+                      aria-pressed={pinned}
+                      className={`btn btn-sm bridal-action ${pinned ? "btn-dark" : "btn-outline"}`}
                       onClick={() => togglePin(it.id)}
                     >
                       {pinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -388,7 +387,7 @@ export function BridalBuilderClient({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-outline btn-sm"
+                      className="btn btn-outline btn-sm bridal-action"
                       onClick={() => setSwapCat(it.categorySlug)}
                     >
                       <RefreshCw size={14} />
@@ -396,7 +395,7 @@ export function BridalBuilderClient({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-outline btn-sm"
+                      className="btn btn-outline btn-sm bridal-action bridal-action--icon"
                       aria-label={isAr ? "حذف القطعة" : "Remove piece"}
                       onClick={() => removeItem(it.id)}
                     >
@@ -410,20 +409,20 @@ export function BridalBuilderClient({
         </div>
 
         {/* Sticky Live Summary */}
-        <aside className="sticky-summary panel">
-          <h3 style={{ fontSize: "1.2rem", marginBottom: 14 }}>{isAr ? "ملخص الشبكة اللحظي" : "Live Suite Summary"}</h3>
-          <div className="flex-col gap-2 text-sm">
-            <div className="flex justify-between">
+        <aside className="sticky-summary panel bridal-summary">
+          <h3 className="bridal-summary-title">{isAr ? "ملخص الشبكة اللحظي" : "Live Suite Summary"}</h3>
+          <div className="bridal-summary-rows">
+            <div className="bridal-summary-row">
               <span>{isAr ? "الميزانية المحددة" : "Budget"}</span>
-              <bdi className="tabular font-semibold">{formatMoney(budgetMinor, locale)}</bdi>
+              <bdi className="tabular price-nowrap font-semibold">{formatMoney(budgetMinor, locale)}</bdi>
             </div>
-            <div className="flex justify-between">
+            <div className="bridal-summary-row bridal-summary-total">
               <span>{isAr ? "إجمالي التشكيلة" : "Suite Total"}</span>
-              <bdi className="tabular font-bold text-lg">{formatMoney(totalMinor, locale)}</bdi>
+              <bdi className="tabular price-nowrap bridal-summary-total-value">{formatMoney(totalMinor, locale)}</bdi>
             </div>
-            <div className="flex justify-between">
+            <div className="bridal-summary-row">
               <span>{isAr ? "إجمالي المصنعية" : "Total Workmanship"}</span>
-              <bdi className="tabular">{formatMoney(totalWorkMinor, locale)}</bdi>
+              <bdi className="tabular price-nowrap">{formatMoney(totalWorkMinor, locale)}</bdi>
             </div>
             <hr className="divider" />
 
@@ -454,21 +453,21 @@ export function BridalBuilderClient({
               </div>
             )}
 
-            <div className="mt-2">
-              <div className="text-xs text-muted mb-1">{isAr ? "الأوزان حسب كل عيار منفصلًا:" : "Net Gold Weight by Karat:"}</div>
+            <div className="bridal-grams">
+              <div className="bridal-grams-label">{isAr ? "الأوزان حسب كل عيار منفصلًا:" : "Net Gold Weight by Karat:"}</div>
               {Object.entries(gramsByKarat).map(([k, mg]) => (
-                <div key={k} className="flex justify-between text-xs">
+                <div key={k} className="bridal-summary-row bridal-grams-row">
                   <span>{isAr ? `عيار ${k}` : `${k}K`}</span>
                   <bdi className="tabular font-semibold">{formatGrams(mg, locale)}</bdi>
                 </div>
               ))}
             </div>
-            <div className="text-xs text-muted mt-1">
+            <div className="bridal-summary-branch">
               {isAr ? "الفرع المطلوب: فرع السيوف (1 فرع)" : "Branch needed: El-Seyouf (1 branch)"}
             </div>
           </div>
 
-          <div className="flex-col gap-2 mt-4 no-print">
+          <div className="bridal-summary-actions no-print">
             <button type="button" className="btn btn-primary w-full" onClick={() => setShareOpen(true)}>
               <Share2 size={16} />
               {isAr ? "احفظي وشاركي مع العيلة" : "Save & Share Privately"}
@@ -491,25 +490,25 @@ export function BridalBuilderClient({
       {/* Swap Modal with Live Delta Impact */}
       {swapCat && (
         <div className="modal-backdrop" onClick={() => setSwapCat(null)}>
-          <div className="modal-card" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
+          <div className="modal-card bridal-swap-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="bridal-modal-head">
               <h3 style={{ margin: 0 }}>{isAr ? "اختاري بديلًا وشاهدي فرق السعر" : "Pick a Replacement & Preview Delta"}</h3>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setSwapCat(null)}>
+              <button type="button" className="btn btn-outline btn-sm bridal-action" onClick={() => setSwapCat(null)}>
                 {isAr ? "إغلاق" : "Close"}
               </button>
             </div>
-            <div className="flex-col gap-3">
+            <div className="bridal-swap-list">
               {swapCandidates.map((cand) => {
                 const current = boardItems.find((i) => i.categorySlug === swapCat);
                 const priceDelta = cand.priceMinor - (current?.priceMinor ?? 0);
                 const gramDelta = cand.billableMicroGrams - (current?.billableMicroGrams ?? 0);
                 return (
-                  <div key={cand.id} className="panel flex items-center justify-between gap-3 flex-wrap" style={{ padding: 12 }}>
-                    <div className="flex items-center gap-3">
-                      <Image src={cand.imageUrl} alt="" style={{ width: 58, height: 70, objectFit: "cover", borderRadius: 2 }}  width={58} height={70} />
+                  <div key={cand.id} className="panel bridal-swap-item">
+                    <div className="bridal-swap-main">
+                      <Image src={cand.imageUrl} alt="" className="bridal-swap-img" width={58} height={70} />
                       <div>
-                        <div className="font-semibold text-sm">{isAr ? cand.nameAr : cand.nameEn}</div>
-                        <div className="text-xs tabular">
+                        <div className="bridal-swap-name">{isAr ? cand.nameAr : cand.nameEn}</div>
+                        <div className="bridal-swap-meta tabular">
                           {formatMoney(cand.priceMinor, locale)} • {formatGrams(cand.billableMicroGrams, locale)}
                         </div>
                         <div className={`text-xs font-semibold tabular ${priceDelta > 0 ? "text-burgundy" : "text-emerald"}`}>
@@ -517,7 +516,7 @@ export function BridalBuilderClient({
                         </div>
                       </div>
                     </div>
-                    <button type="button" className="btn btn-dark btn-sm" onClick={() => applySwap(cand)}>
+                    <button type="button" className="btn btn-dark btn-sm bridal-action" onClick={() => applySwap(cand)}>
                       {isAr ? "اعتماد البديل" : "Select"}
                     </button>
                   </div>
@@ -539,7 +538,7 @@ export function BridalBuilderClient({
                   <label className="field-label">{isAr ? "عنوان التشكيلة" : "Suite Title"}</label>
                   <input className="input" value={shareTitle} onChange={(e) => setShareTitle(e.target.value)} />
                 </div>
-                <label className="flex items-center gap-2 text-sm" style={{ cursor: "pointer" }}>
+                <label className="bridal-check">
                   <input type="checkbox" checked={hidePrices} onChange={(e) => setHidePrices(e.target.checked)} />
                   <span>
                     {isAr
@@ -563,11 +562,11 @@ export function BridalBuilderClient({
                     ? isAr ? "الرابط يخفي الأسعار والميزانية تمامًا في استجابة الخادم." : "Prices & budget are strictly omitted server-side."
                     : isAr ? "الرابط يعرض الأسعار للمدعوين." : "Link displays prices to viewers."}
                 </div>
-                <input className="input text-xs" readOnly value={createdShareUrl} />
+                <input className="input bridal-share-url" readOnly value={createdShareUrl} />
                 <div className="flex gap-2 flex-wrap">
                   <button
                     type="button"
-                    className="btn btn-dark btn-sm"
+                    className="btn btn-dark btn-sm bridal-action"
                     onClick={() => {
                       navigator.clipboard?.writeText(createdShareUrl);
                       toast(isAr ? "تم نسخ الرابط" : "Link copied", "success");
@@ -575,10 +574,10 @@ export function BridalBuilderClient({
                   >
                     <Copy size={14} /> {isAr ? "نسخ الرابط" : "Copy Link"}
                   </button>
-                  <a href={createdShareUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">
+                  <a href={createdShareUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm bridal-action">
                     {isAr ? "معاينة كمدعو" : "Preview as Guest"}
                   </a>
-                  <button type="button" className="btn btn-danger btn-sm" onClick={handleRevokeShare}>
+                  <button type="button" className="btn btn-danger btn-sm bridal-action" onClick={handleRevokeShare}>
                     {isAr ? "إلغاء الرابط فورًا" : "Revoke Link"}
                   </button>
                 </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProductDetail } from "@/lib/store-service";
 import { CATALOG_REFRESH_TABLES, durableRead } from "@/lib/pg-sync";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 async function GET_handler(
   req: NextRequest,
@@ -8,7 +9,11 @@ async function GET_handler(
 ) {
   const { slug } = await context.params;
   const market = req.nextUrl.searchParams.get("market") ?? "eg";
-  const detail = getProductDetail(slug, market);
+  if (market !== "eg") {
+    return NextResponse.json({ code: "NOT_FOUND", message: "Egypt market only" }, { status: 404 });
+  }
+  await getFreshRateSnapshot();
+  const detail = getProductDetail(slug);
   if (!detail) {
     return NextResponse.json({ code: "NOT_FOUND", messageAr: "القطعة غير موجودة.", messageEn: "Product not found." }, { status: 404 });
   }

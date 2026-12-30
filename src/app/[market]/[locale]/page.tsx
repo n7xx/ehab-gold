@@ -19,6 +19,7 @@ import { refreshCatalogTables } from "@/lib/pg-sync";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket, isBranchOpenNow } from "@/lib/format";
 import { HomeFeaturedTabs } from "@/components/HomeFeaturedTabs";
 import { HomeBudgetForm } from "@/components/HomeBudgetForm";
+import { isSandboxRateSource, rateNumbersDisplayable } from "@/lib/gold-rate";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,8 @@ export default async function HomePage({
   );
   const branch = getPublicBranches()[0];
   const branchOpen = branch ? isBranchOpenNow(branch.open_hour, branch.close_hour, branch.timezone) : true;
-  const mul = market.rateMultiplierFromEgp;
+  const showRateNumbers = rateNumbersDisplayable(rate);
+  const rateUnavailable = isAr ? "غير متاح حاليًا" : "Unavailable";
 
   const rateCards = [
     { karat: 21, labelAr: "عيار 21 (جرام)", labelEn: "21K Gold (gram)", sell: rate.sell_21_minor, buy: rate.buy_21_minor },
@@ -141,9 +143,15 @@ export default async function HomePage({
                 {isAr ? "أسعار واضحة قبل قرار الشـراء" : "Clear Gold Rates"}
               </h2>
               <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
-                {isAr
-                  ? `${rate.status === "live" ? "سعر السوق المصري مباشر" : "سعر استرشادي لنسخة العرض"} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت ${market.code === "eg" ? "القاهرة" : "الرياض"})`
-                  : `${rate.status === "live" ? "Live Egyptian market rate" : "Indicative demonstration rate"} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)}`}
+                {!showRateNumbers
+                  ? isAr
+                    ? "سعر السوق المصري غير متاح حاليًا • لا نعرض أرقامًا تجريبية"
+                    : "Egyptian market rate unavailable • no placeholder numbers shown"
+                  : isSandboxRateSource(rate.source_name)
+                    ? isAr ? "سعر اختبار Sandbox" : "Sandbox test rate"
+                    : isAr
+                      ? `${rate.status === "live" ? "سعر السوق المصري مباشر" : "آخر سعر مصري معروف"} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت القاهرة)`
+                      : `${rate.status === "live" ? "Live Egyptian market rate" : "Last known Egyptian rate"} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} Cairo time`}
               </p>
             </div>
             <div className="flex gap-3 flex-wrap">
@@ -161,13 +169,13 @@ export default async function HomePage({
               <Link href={`${base}/shop?karat=${rc.karat}`} key={rc.labelEn} className="rate-card">
                 <span className="rate-card-label">{isAr ? rc.labelAr : rc.labelEn}</span>
                 <span className="rate-card-price tabular">
-                  <bdi>{formatMoney(Math.round(rc.sell * mul), locale, market.currency)}</bdi>
+                  <bdi>{showRateNumbers ? formatMoney(rc.sell, locale, market.currency) : rateUnavailable}</bdi>
                 </span>
                 <div className="rate-card-meta">
                   <span>{isAr ? "لو بتشتري من المحل" : "Store sells"}</span>
                   <span className="tabular">
                     {isAr ? "شراء منا:" : "Buys:"}{" "}
-                    <bdi>{formatMoney(Math.round(rc.buy * mul), locale, market.currency)}</bdi>
+                    <bdi>{showRateNumbers ? formatMoney(rc.buy, locale, market.currency) : rateUnavailable}</bdi>
                   </span>
                 </div>
               </Link>
@@ -463,15 +471,15 @@ export default async function HomePage({
               </div>
               <div className="flex-col gap-2 text-sm">
                 <div className="flex justify-between"><span>{isAr ? "خاتم عيار 21 (إجمالي 5.20 جم − فصوص 0.20 جم)" : "21K Ring (5.20g gross − 0.20g stone)"}</span><bdi className="tabular font-semibold">5.00 جم</bdi></div>
-                <div className="flex justify-between"><span>{isAr ? `قيمة المعدن (5 جم × ${formatMoney(rate.sell_21_minor, locale)})` : `Metal (5g × ${formatMoney(rate.sell_21_minor, locale)})`}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5, locale)}</bdi></div>
+                <div className="flex justify-between"><span>{isAr ? `قيمة المعدن (5 جم × ${showRateNumbers ? formatMoney(rate.sell_21_minor, locale) : rateUnavailable})` : `Metal (5g × ${showRateNumbers ? formatMoney(rate.sell_21_minor, locale) : rateUnavailable})`}</span><bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_21_minor * 5, locale) : rateUnavailable}</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "المصنعية (5 جم × 200 ج.م)" : "Workmanship (5g × 200 EGP)"}</span><bdi className="tabular">1,000 ج.م</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "الفصوص المعتمدة" : "Stones"}</span><bdi className="tabular">600 ج.م</bdi></div>
                 <div className="flex justify-between text-emerald"><span>{isAr ? "مثال خصم مصنعية 10% عند وجود عرض معتمد" : "Example 10% workmanship discount when an approved offer applies"}</span><bdi className="tabular">−100 ج.م</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "توصيل مؤمّن" : "Insured delivery"}</span><bdi className="tabular">150 ج.م</bdi></div>
                 <hr className="divider" />
-                <div className="flex justify-between font-bold text-lg"><span>{isAr ? "الإجمالي" : "Total Payable"}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5 + 165000, locale)}</bdi></div>
+                <div className="flex justify-between font-bold text-lg"><span>{isAr ? "الإجمالي" : "Total Payable"}</span><bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_21_minor * 5 + 165000, locale) : rateUnavailable}</bdi></div>
                 <div className="flex justify-between text-secondary"><span>{isAr ? "عربون مُسوّى ومُطبّق" : "Applied deposit"}</span><bdi className="tabular">−2,000 ج.م</bdi></div>
-                <div className="flex justify-between font-bold text-gold"><span>{isAr ? "المتبقي المستحق" : "Remaining Due"}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5 - 35000, locale)}</bdi></div>
+                <div className="flex justify-between font-bold text-gold"><span>{isAr ? "المتبقي المستحق" : "Remaining Due"}</span><bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_21_minor * 5 - 35000, locale) : rateUnavailable}</bdi></div>
               </div>
               <Link href={`${base}/products/solitaire-classic-sample`} className="btn btn-outline btn-sm mt-4 w-full">
                 {isAr ? "جرّبي هذا المثال داخل صفحة القطعة" : "Try this exact example on PDP"}

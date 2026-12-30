@@ -169,3 +169,60 @@ test("jewelry mega menu is not clipped by nav overflow", () => {
   assert.match(header, /e\.key === "Escape"/);
   assert.match(header, /className="mega-menu-li"/);
 });
+
+test("Egypt-only market and durable live gold rate refresh", async () => {
+  const { MARKETS, getMarket, formatMoney } = await import("../src/lib/format");
+  assert.deepEqual(Object.keys(MARKETS), ["eg"]);
+  assert.equal(getMarket("eg").currency, "EGP");
+  assert.equal(getMarket("eg").timezone, "Africa/Cairo");
+  assert.match(formatMoney(555500, "en"), /EGP/);
+
+  const {
+    shouldRefreshRate,
+    refreshThrottledByMeta,
+    rateNumbersDisplayable,
+    rateProvidesOunce,
+  } = await import("../src/lib/gold-rate");
+  const now = Date.now();
+  const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
+  assert.equal(shouldRefreshRate({ source_name: "demo-placeholder", status: "demo", recorded_at: iso(0) }, null, now), true);
+  assert.equal(shouldRefreshRate({ source_name: "gramaty", status: "stale", recorded_at: iso(3600_000) }, null, now), true);
+  assert.equal(shouldRefreshRate({ source_name: "gramaty", status: "live", recorded_at: iso(60_000) }, { checkedAt: iso(60_000) }, now), false);
+  assert.equal(shouldRefreshRate({ source_name: "gramaty", status: "live", recorded_at: iso(10 * 60_000) }, { checkedAt: iso(10 * 60_000) }, now), true);
+  assert.equal(shouldRefreshRate({ source_name: "manual-admin", status: "live", recorded_at: iso(10 * 60_000) }, null, now), false);
+  assert.equal(shouldRefreshRate({ source_name: "gramaty", status: "paused", recorded_at: iso(3600_000) }, null, now), false);
+  assert.equal(shouldRefreshRate({ source_name: "sandbox-fixture", status: "live", recorded_at: iso(3600_000) }, null, now), false);
+  assert.equal(refreshThrottledByMeta({ fetchedAt: iso(10_000) }, now), true);
+  assert.equal(refreshThrottledByMeta({ fetchedAt: iso(120_000) }, now), false);
+  assert.equal(rateNumbersDisplayable({ source_name: "demo-placeholder", status: "demo", recorded_at: iso(0) }), false);
+  assert.equal(rateNumbersDisplayable({ source_name: "gramaty", status: "stale", recorded_at: iso(3600_000) }), true);
+  assert.equal(rateProvidesOunce("gramaty"), false);
+
+  const layout = readFileSync("src/app/[market]/[locale]/layout.tsx", "utf8");
+  assert.match(layout, /new Set\(\["eg"\]\)/);
+  for (const f of [
+    "src/lib/format.ts",
+    "src/lib/store-service.ts",
+    "src/lib/pricing.ts",
+    "src/components/SiteShell.tsx",
+    "src/app/[market]/[locale]/prices/page.tsx",
+    "src/app/[market]/[locale]/page.tsx",
+  ]) {
+    const src = readFileSync(f, "utf8");
+    assert.equal(/Saudi|SAR|Asia\/Riyadh|\+966|rateMultiplier/.test(src), false, f);
+  }
+  const refresh = readFileSync("src/services/gold/price-refresh.ts", "utf8");
+  assert.match(refresh, /ensurePostgresLoaded/);
+  assert.match(refresh, /refreshTablesFromPostgres\(RATE_REFRESH_TABLES\)/);
+  assert.match(refresh, /await flushToPostgres\(\)/);
+  assert.match(refresh, /shouldRefreshRate/);
+  const sync = readFileSync("src/lib/pg-sync.ts", "utf8");
+  assert.match(sync, /localRealRates/);
+  assert.match(sync, /getFreshRateSnapshot/);
+  const prices = readFileSync("src/app/[market]/[locale]/prices/page.tsx", "utf8");
+  assert.match(prices, /rateProvidesOunce/);
+  assert.match(prices, /history\.length === 0/);
+  assert.match(prices, /GOLD_MARKET_HOURS/);
+  const seed = readFileSync("src/lib/seed.ts", "utf8");
+  assert.equal(seed.includes("rate_hist_"), false);
+});

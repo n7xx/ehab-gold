@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { queryCatalog } from "@/lib/store-service";
+import { refreshCatalogTables } from "@/lib/pg-sync";
 import { formatGrams, formatMoney, getLocale, getMarket } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +16,9 @@ export default async function BullionComparePage({
   const isAr = locale === "ar";
   const base = `/${market.code}/${locale}`;
 
-  const bars = queryCatalog({ market: market.code, category: "bars", limit: 20, sort: "weight_asc" }).items;
-  const coins = queryCatalog({ market: market.code, category: "coins", limit: 20, sort: "weight_asc" }).items;
+  await refreshCatalogTables();
+  const bars = queryCatalog({ category: "bars", limit: 20, sort: "weight_asc" }).items;
+  const coins = queryCatalog({ category: "coins", limit: 20, sort: "weight_asc" }).items;
   const all = [...bars, ...coins];
 
   return (

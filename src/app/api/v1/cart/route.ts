@@ -4,6 +4,7 @@ import { getDb, newId, nowIso, toPlain, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
 import { createQuoteForLines, getProductDetail } from "@/lib/store-service";
 import { durableMutation, durableRead } from "@/lib/pg-sync";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 async function ensureOwner() {
   const user = await getSessionUser().catch(() => null);
@@ -109,6 +110,7 @@ function hydrateCart(ownerToken: string) {
 }
 
 async function GET_handler() {
+  await getFreshRateSnapshot();
   const { owner, isNew } = await ensureOwner();
   const data = hydrateCart(owner);
   const res = NextResponse.json(data);
@@ -132,6 +134,7 @@ async function POST_handler(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ code: "VALIDATION_ERROR", details: parsed.error.flatten() }, { status: 422 });
   }
+  await getFreshRateSnapshot();
   const { owner, isNew } = await ensureOwner();
   const db = getDb();
   const cart = getOrCreateCart(owner);

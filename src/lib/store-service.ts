@@ -15,7 +15,12 @@ import {
   type QuoteCalculation,
   type WorkmanshipType,
 } from "./pricing";
-import { getMarket } from "./format";
+import {
+  isRealGoldRate,
+  isSandboxRateSource,
+  rateFreshness,
+  type GoldPriceSourceMeta,
+} from "./gold-rate";
 import { isInternalTestProduct } from "./presentation";
 
 export interface RateSnapshot {
@@ -106,7 +111,7 @@ export interface CatalogItemView {
   workmanshipMinor: number;
   stonesMinor: number;
   effectivePerGramMinor: number;
-  currency: "EGP" | "SAR";
+  currency: "EGP";
   availabilityState: "in_stock" | "transfer" | "made_to_order" | "out_of_stock";
   branchNameAr: string;
   branchNameEn: string;
@@ -115,6 +120,9 @@ export interface CatalogItemView {
   isBestseller: boolean;
   featured: boolean;
   rateTimestamp: string;
+  /** Freshness of the rate behind this price: live | stale | paused | demo | sandbox */
+  rateStatus: string;
+  rateSource: string;
 }
 
 export function getSetting<T>(key: string, fallback: T): T {
@@ -139,11 +147,19 @@ export function setSetting(key: string, value: unknown) {
   ).run(key, JSON.stringify(value), nowIso());
 }
 
+/** Sandbox fixture mode: server env only (Preview), never client flags. */
+export function isSandboxRateMode(): boolean {
+  return process.env.SANDBOX_TEST_MODE === "true" && (process.env.PAYMOB_MODE ?? "test") === "test";
+}
+
+export function getGoldPriceSourceMeta(): GoldPriceSourceMeta | null {
+  return getSetting<GoldPriceSourceMeta | null>("gold_price_source", null);
+}
+
 export function getActiveRateSnapshot(): RateSnapshot {
-  // Automated sandbox test mode: server env only, never client flags.
   // Deterministic fixture prices for Paymob sandbox testing outside market
-  // hours. Live/demonstration modes keep strict freshness checks below.
-  if (process.env.SANDBOX_TEST_MODE === "true" && (process.env.PAYMOB_MODE ?? "test") === "test") {
+  // hours. Production keeps strict freshness checks below.
+  if (isSandboxRateMode()) {
     const fixture = {
       id: "rate_sandbox_fixture", market_code: "eg", currency: "EGP",
       source_name: "sandbox-fixture", status: "live",
@@ -181,10 +197,18 @@ export function getActiveRateSnapshot(): RateSnapshot {
   }
   const db = getDb();
   const r = toPlain<RateSnapshot>(
-    db.prepare("SELECT * FROM rate_snapshots WHERE is_active = 1 ORDER BY sequence_num DESC LIMIT 1").get()
+    db.prepare("SELECT * FROM rate_snapshots WHERE is_active = 1 ORDER BY recorded_at DESC, sequence_num DESC LIMIT 1").get()
   );
   if (!r) {
-    throw new Error("No active gold rate snapshot found. Run seed first.");
+    // No snapshot at all: report unavailable instead of inventing a price.
+    return {
+      id: "rate_unavailable", market_code: "eg", currency: "EGP",
+      source_name: "unavailable", status: "demo",
+      sell_24_minor: 0, buy_24_minor: 0, sell_21_minor: 0, buy_21_minor: 0,
+      sell_18_minor: 0, buy_18_minor: 0, sell_14_minor: 0, buy_14_minor: 0,
+      pound_sell_minor: 0, pound_buy_minor: 0, ounce_usd_cents: 1,
+      sequence_num: 0, is_active: 0, recorded_at: new Date(0).toISOString(),
+    } as RateSnapshot;
   }
   const paused = getSetting<boolean>("rates_paused", false);
   if (paused) {
@@ -192,8 +216,13 @@ export function getActiveRateSnapshot(): RateSnapshot {
   }
   const maxAgeMinutes = Number(process.env.GOLD_PRICE_MAX_AGE_MINUTES || 30);
   const ageMs = Date.now() - new Date(r.recorded_at).getTime();
-  if ((r.status === "live" || r.status === "demo") && ageMs > maxAgeMinutes * 60_000) {
+  // Only a real live rate ages into stale. A demo placeholder stays demo
+  // forever so it is never relabelled as a stale-but-real market price.
+  if (r.status === "live" && isRealGoldRate(r) && ageMs > maxAgeMinutes * 60_000) {
     return { ...r, status: "stale" };
+  }
+  if (!isRealGoldRate(r) && !isSandboxRateSource(r.source_name)) {
+    return { ...r, status: "demo" };
   }
   return r;
 }
@@ -207,10 +236,20 @@ export function getRateSellForKarat(rate: RateSnapshot, karat: number): number {
   throw new Error(`UNSUPPORTED_KARAT:${karat}`);
 }
 
+/**
+ * Real price history only: Gramaty snapshots and approved manual rates.
+ * Demo seed rows and the sandbox fixture never appear as market history.
+ */
 export function getRateHistory(limit = 30): RateSnapshot[] {
   const db = getDb();
   return toPlainList<RateSnapshot>(
-    db.prepare("SELECT * FROM (SELECT * FROM rate_snapshots ORDER BY sequence_num DESC LIMIT ?) ORDER BY sequence_num ASC").all(limit)
+    db.prepare(
+      `SELECT * FROM (
+         SELECT * FROM rate_snapshots
+         WHERE source_name IN ('gramaty', 'manual-admin') AND status = 'live'
+         ORDER BY recorded_at DESC, sequence_num DESC LIMIT ?
+       ) ORDER BY recorded_at ASC, sequence_num ASC`
+    ).all(limit)
   );
 }
 
@@ -316,7 +355,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
   releaseExpiredHolds();
   const db = getDb();
   const rate = getActiveRateSnapshot();
-  const market = getMarket(params.market);
+  void params.market; // Egypt only; market_code stays internal
 
   const parsed = params.q ? parseSmartSearchQuery(params.q) : null;
   const effectiveCategory = params.category || parsed?.category;
@@ -452,10 +491,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     const line = quote.lines[0];
 
     // Never silently exceed budget cap!
-    const displayPrice =
-      market.currency === "SAR"
-        ? Math.round(line.lineTotalMinor * market.rateMultiplierFromEgp)
-        : line.lineTotalMinor;
+    const displayPrice = line.lineTotalMinor;
     if (effectiveMaxPrice !== undefined && line.lineTotalMinor > effectiveMaxPrice) continue;
     if (effectiveMinPrice !== undefined && line.lineTotalMinor < effectiveMinPrice) continue;
 
@@ -481,11 +517,11 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
       grossMicroGrams: line.grossMicroGrams,
       billableMicroGrams: line.billableMicroGrams,
       priceMinor: displayPrice,
-      metalMinor: Math.round(line.metalMinor * market.rateMultiplierFromEgp),
-      workmanshipMinor: Math.round(line.workmanshipMinor * market.rateMultiplierFromEgp),
-      stonesMinor: Math.round(line.stonesMinor * market.rateMultiplierFromEgp),
-      effectivePerGramMinor: Math.round(line.effectivePerGramMinor * market.rateMultiplierFromEgp),
-      currency: market.currency,
+      metalMinor: line.metalMinor,
+      workmanshipMinor: line.workmanshipMinor,
+      stonesMinor: line.stonesMinor,
+      effectivePerGramMinor: line.effectivePerGramMinor,
+      currency: "EGP",
       availabilityState,
       branchNameAr,
       branchNameEn,
@@ -494,6 +530,8 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
       isBestseller: Boolean(p.is_bestseller),
       featured: Boolean(p.featured),
       rateTimestamp: rate.recorded_at,
+      rateStatus: rateFreshness(rate),
+      rateSource: rate.source_name,
     });
   }
 
@@ -524,9 +562,10 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
     parsedQuery: parsed,
-    rateStatus: rate.status,
+    rateStatus: rateFreshness(rate),
+    rateSource: rate.source_name,
     rateTimestamp: rate.recorded_at,
-    currency: market.currency,
+    currency: "EGP" as const,
   };
 }
 
@@ -534,7 +573,7 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
   releaseExpiredHolds();
   const db = getDb();
   const rate = getActiveRateSnapshot();
-  const market = getMarket(marketCode);
+  void marketCode; // Egypt only
 
   const prod = toPlain<ProductRow>(
     db
@@ -617,12 +656,12 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
       grossMicroGrams: line.grossMicroGrams,
       nonGoldMicroGrams: line.nonGoldMicroGrams,
       billableMicroGrams: line.billableMicroGrams,
-      rateSellPerGramMinor: Math.round(line.rateSellPerGramMinor * market.rateMultiplierFromEgp),
-      metalMinor: Math.round(line.metalMinor * market.rateMultiplierFromEgp),
-      workmanshipMinor: Math.round(line.workmanshipMinor * market.rateMultiplierFromEgp),
-      stonesMinor: Math.round(line.stonesMinor * market.rateMultiplierFromEgp),
-      priceMinor: Math.round(line.lineTotalMinor * market.rateMultiplierFromEgp),
-      effectivePerGramMinor: Math.round(line.effectivePerGramMinor * market.rateMultiplierFromEgp),
+      rateSellPerGramMinor: line.rateSellPerGramMinor,
+      metalMinor: line.metalMinor,
+      workmanshipMinor: line.workmanshipMinor,
+      stonesMinor: line.stonesMinor,
+      priceMinor: line.lineTotalMinor,
+      effectivePerGramMinor: line.effectivePerGramMinor,
       imageUrl: v.image_url ?? prod.image_url,
       availabilityState,
       unitId: activeUnit?.id ?? null,
@@ -663,14 +702,13 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
 
   // Alternatives: same karat and similar price
   const basePrice = variants[0]?.priceMinor ?? 0;
-  const sameKaratAlts = queryCatalog({ market: marketCode, karat: prod.karat, availability: "in_stock", limit: 6 })
+  const sameKaratAlts = queryCatalog({ karat: prod.karat, availability: "in_stock", limit: 6 })
     .items.filter((i) => i.id !== prod.id)
     .slice(0, 4);
   const priceAlts = queryCatalog({
-    market: marketCode,
     availability: "in_stock",
-    minPriceMinor: Math.max(0, Math.round((basePrice * 0.7) / market.rateMultiplierFromEgp)),
-    maxPriceMinor: Math.round((basePrice * 1.3) / market.rateMultiplierFromEgp),
+    minPriceMinor: Math.max(0, Math.round(basePrice * 0.7)),
+    maxPriceMinor: Math.round(basePrice * 1.3),
     limit: 6,
   })
     .items.filter((i) => i.id !== prod.id)
@@ -721,11 +759,11 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
     priceAlts,
     rate: {
       id: rate.id,
-      status: rate.status,
+      status: rateFreshness(rate),
       recordedAt: rate.recorded_at,
       sourceName: rate.source_name,
     },
-    currency: market.currency,
+    currency: "EGP" as const,
   };
 }
 
@@ -791,13 +829,19 @@ export function createQuoteForLines(params: {
 }): { ok: true; quoteId: string; expiresAt: string; calculation: QuoteCalculation; rateSnapshotId: string } | { ok: false; code: string; status: number; messageAr: string; messageEn: string } {
   const db = getDb();
   const rate = getActiveRateSnapshot();
-  if (rate.status === "paused" || rate.status === "stale") {
+  // Production quotes need a real, fresh Egyptian rate. Demo placeholders
+  // never quote in production; the isolated Sandbox Preview fixture does.
+  const demoBlocked =
+    !isRealGoldRate(rate) &&
+    !isSandboxRateSource(rate.source_name) &&
+    process.env.NODE_ENV === "production";
+  if (rate.status === "paused" || rate.status === "stale" || demoBlocked) {
     return {
       ok: false,
       code: "RATE_STALE",
       status: 409,
-      messageAr: "تم إيقاف التسعير مؤقتًا أو انتهت صلاحية السعر. يمكنك التصفح وحجز موعد زيارة دون إصدار عرض مالي جديد.",
-      messageEn: "Live pricing is paused or stale. Browsing and appointment booking remain available.",
+      messageAr: "السعر الحي غير متاح حاليًا أو انتهت صلاحيته. يمكنك التصفح وحجز موعد زيارة دون إصدار عرض مالي جديد.",
+      messageEn: "Live Egyptian pricing is unavailable or stale. Browsing and appointment booking remain available.",
     };
   }
 

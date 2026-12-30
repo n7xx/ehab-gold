@@ -74,7 +74,7 @@ export interface PricedLineBreakdown {
 }
 
 export interface QuoteCalculation {
-  currency: "EGP" | "SAR";
+  currency: "EGP";
   lines: PricedLineBreakdown[];
   metalTotalMinor: number;
   workmanshipTotalMinor: number;
@@ -134,7 +134,7 @@ export function calcWorkmanshipMinor(line: PricingInputLine, metalMinor: number,
 }
 
 export function calculateQuote(params: {
-  currency: "EGP" | "SAR";
+  currency: "EGP";
   lines: PricingInputLine[];
   coupon?: CouponRule | null;
   deliveryMinor?: number;

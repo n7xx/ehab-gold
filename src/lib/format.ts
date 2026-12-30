@@ -3,11 +3,13 @@
  */
 
 export type Locale = "ar" | "en";
-export type MarketCode = "eg" | "sa";
+/** Egypt is the only market. DB market_code stays internal ('eg'). */
+export type MarketCode = "eg";
+export type CurrencyCode = "EGP";
 
 export interface MarketConfig {
   code: MarketCode;
-  currency: "EGP" | "SAR";
+  currency: CurrencyCode;
   minorDigits: number;
   symbolAr: string;
   symbolEn: string;
@@ -15,63 +17,52 @@ export interface MarketConfig {
   nameAr: string;
   nameEn: string;
   shippingEnabled: boolean;
-  demoOnly: boolean;
-  rateMultiplierFromEgp: number; // used strictly for demo preview market switching
   countryDial: string;
 }
 
-export const MARKETS: Record<MarketCode, MarketConfig> = {
-  eg: {
-    code: "eg",
-    currency: "EGP",
-    minorDigits: 2,
-    symbolAr: "ج.م",
-    symbolEn: "EGP",
-    timezone: "Africa/Cairo",
-    nameAr: "مصر",
-    nameEn: "Egypt",
-    shippingEnabled: true,
-    demoOnly: false,
-    rateMultiplierFromEgp: 1,
-    countryDial: "+20",
-  },
-  sa: {
-    code: "sa",
-    currency: "SAR",
-    minorDigits: 2,
-    symbolAr: "ر.س",
-    symbolEn: "SAR",
-    timezone: "Asia/Riyadh",
-    nameAr: "السعودية (معاينة توسّع)",
-    nameEn: "Saudi Arabia (Expansion Preview)",
-    shippingEnabled: false,
-    demoOnly: true,
-    rateMultiplierFromEgp: 0.075,
-    countryDial: "+966",
-  },
+export const EGYPT_MARKET: MarketConfig = {
+  code: "eg",
+  currency: "EGP",
+  minorDigits: 2,
+  symbolAr: "ج.م",
+  symbolEn: "EGP",
+  timezone: "Africa/Cairo",
+  nameAr: "مصر",
+  nameEn: "Egypt",
+  shippingEnabled: true,
+  countryDial: "+20",
 };
 
+export const MARKETS: Record<MarketCode, MarketConfig> = { eg: EGYPT_MARKET };
+
+export function isEgyptMarketCode(code?: string | null): code is MarketCode {
+  return code === "eg";
+}
+
+/** Always Egypt; route guards reject any non-'eg' market segment with 404. */
 export function getMarket(code?: string): MarketConfig {
-  return code === "sa" ? MARKETS.sa : MARKETS.eg;
+  void code;
+  return EGYPT_MARKET;
 }
 
 export function getLocale(loc?: string): Locale {
   return loc === "en" ? "en" : "ar";
 }
 
-/** Format integer minor units (piasters/halalas) into display currency string */
+/** Format integer minor units (piasters) into an EGP display string */
 export function formatMoney(
   minor: number,
   locale: Locale = "ar",
-  currency: "EGP" | "SAR" = "EGP",
+  currency: CurrencyCode = "EGP",
   showDecimals = false
 ): string {
+  void currency;
   const major = minor / 100;
   const formatted = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: showDecimals ? 2 : 0,
     maximumFractionDigits: showDecimals ? 2 : Math.abs(major - Math.round(major)) > 0.001 ? 2 : 0,
   }).format(major);
-  const symbol = currency === "SAR" ? (locale === "ar" ? "ر.س" : "SAR") : locale === "ar" ? "ج.م" : "EGP";
+  const symbol = locale === "ar" ? "ج.م" : "EGP";
   return locale === "ar" ? `${formatted} ${symbol}` : `${symbol} ${formatted}`;
 }
 

@@ -82,7 +82,7 @@ export function QuickView({ item, marketCode, locale, onClose }: {
         <div className="qv-body">
           <span className="eyebrow">{isAr ? `عيار ${active?.karat ?? item.karat}` : `${active?.karat ?? item.karat}K`} • <bdi className="tabular">{formatGrams(active?.billableMicroGrams ?? item.billableMicroGrams, locale)}</bdi></span>
           <h2 className="qv-title">{isAr ? item.nameAr : item.nameEn}</h2>
-          <div className="qv-price"><bdi className="tabular">{formatMoney(price, locale, item.currency)}</bdi></div>
+          <div className="qv-price">{item.rateStatus === "demo" ? (isAr ? "السعر عند تحديث السوق" : "Price when market updates") : <bdi className="tabular">{formatMoney(price, locale, item.currency)}</bdi>}</div>
           {variants.length > 1 && (
             <div className="qv-sizes" role="radiogroup" aria-label={isAr ? "المقاس" : "Size"}>
               {variants.map((v, i) => (

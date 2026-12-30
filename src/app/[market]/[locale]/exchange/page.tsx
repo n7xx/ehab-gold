@@ -1,6 +1,7 @@
 import { ServiceRequestForm } from "@/components/ServiceRequestClient";
 import { GoldCalculatorClient } from "@/components/GoldCalculatorClient";
-import { getActiveRateSnapshot } from "@/lib/store-service";
+import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
+import { rateNumbersDisplayable } from "@/lib/gold-rate";
 import { getLocale } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function ExchangePage({ params }: { params: Promise<{ market: string; locale: string }> }) {
   const { locale: lCode } = await params;
   const locale = getLocale(lCode);
-  const rate = getActiveRateSnapshot();
+  const rate = await getFreshRateSnapshot();
 
   return (
     <div className="container section-tight">
@@ -18,6 +19,13 @@ export default async function ExchangePage({ params }: { params: Promise<{ marke
         تُفصل قيمة الذهب القديم عن فاتورة القطعة الجديدة تمامًا. القيمة التالية استرشادية حتى الفحص الفعلي بالميزان في فرع السيوف.
       </p>
       <div className="mb-6">
+        {!rateNumbersDisplayable(rate) ? (
+          <div className="panel">
+            <p className="text-sm text-secondary">
+              سعر السوق المصري الحقيقي غير متاح حاليًا، فتقدير الاستبدال متوقف بدل الحساب بأرقام تجريبية. يمكنك حجز موعد الفحص بالأسفل.
+            </p>
+          </div>
+        ) : (
         <GoldCalculatorClient
           rates={{
             24: { sell: rate.sell_24_minor, buy: rate.buy_24_minor },
@@ -27,6 +35,7 @@ export default async function ExchangePage({ params }: { params: Promise<{ marke
           }}
           locale={locale}
         />
+        )}
       </div>
       <ServiceRequestForm
         requestType="exchange"

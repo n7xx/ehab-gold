@@ -64,13 +64,21 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const [simOutcome, setSimOutcome] = useState<"success" | "pending" | "fail" | "cancel" | "duplicate_webhook">("success");
   const [simResult, setSimResult] = useState<{ status?: string; paymentStatus?: string; providerReference?: string; invoiceNumber?: string | null; orderId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rateStatus, setRateStatus] = useState<string>("live");
 
   useEffect(() => {
     params.then((p) => {
-      setMCode(p.market === "sa" ? "sa" : "eg");
+      setMCode("eg");
       setLocale(p.locale === "en" ? "en" : "ar");
     });
   }, [params]);
+
+  useEffect(() => {
+    fetch("/api/v1/rates", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.active?.status) setRateStatus(d.active.status); })
+      .catch(() => undefined);
+  }, []);
 
   // Load items (either independent Buy Now or server Cart)
   useEffect(() => {
@@ -249,14 +257,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   };
 
   return (
-    <div className="container section-tight" style={{ maxWidth: 980 }}>
-      <div className="mb-6">
+    <div className="container section-tight checkout-page">
+      <div className="checkout-head">
         <span className="eyebrow">{isAr ? "إتمام الشراء" : "Secure Checkout"}</span>
         <h1 className="section-title">{isAr ? "مراجعة الطلب والدفع" : "Review and Pay"}</h1>
-        <div className="flex gap-2 mt-3 flex-wrap">
-          <span className={`badge ${step === 1 ? "badge-gold" : "badge-emerald"}`}>1. {isAr ? "التواصل والتسليم" : "Contact & Delivery"}</span>
-          <span className={`badge ${step === 2 ? "badge-gold" : step > 2 ? "badge-emerald" : "badge-neutral"}`}>2. {isAr ? "تثبيت السعر والمراجعة" : "Quote Lock & Review"}</span>
-          <span className={`badge ${step === 3 ? "badge-gold" : "badge-neutral"}`}>3. {isAr ? "الدفع التجريبي" : "Demonstration Payment"}</span>
+        <div className="checkout-steps">
+          <span className={`checkout-step ${step === 1 ? "is-current" : "is-done"}`} aria-current={step === 1 ? "step" : undefined}>1. {isAr ? "التواصل والتسليم" : "Contact & Delivery"}</span>
+          <span className={`checkout-step ${step === 2 ? "is-current" : step > 2 ? "is-done" : ""}`} aria-current={step === 2 ? "step" : undefined}>2. {isAr ? "تثبيت السعر والمراجعة" : "Quote Lock & Review"}</span>
+          <span className={`checkout-step ${step === 3 ? "is-current" : ""}`} aria-current={step === 3 ? "step" : undefined}>3. {isAr ? "الدفع التجريبي" : "Demonstration Payment"}</span>
         </div>
       </div>
 
@@ -268,17 +276,17 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
       )}
 
       {items.length === 0 && step === 1 ? (
-        <div className="panel">
+        <div className="panel checkout-empty">
           <p>{isAr ? "لا توجد قطع محددة للشراء حاليًا." : "No items selected for checkout."}</p>
           <Link href={`${base}/shop`} className="btn btn-dark btn-sm">{isAr ? "العودة للتسوق" : "Back to shop"}</Link>
         </div>
       ) : (
-        <div className="split-layout">
+        <div className="split-layout checkout-layout">
           <div>
             {step === 1 && (
-              <div className="panel flex-col gap-4">
-                <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "بيانات المستلم وطريقة الاستلام" : "Recipient & Fulfillment"}</h2>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+              <div className="panel checkout-panel">
+                <h2 className="checkout-panel-title">{isAr ? "بيانات المستلم وطريقة الاستلام" : "Recipient & Fulfillment"}</h2>
+                <div className="checkout-fields">
                   <div className="field">
                     <label className="field-label" htmlFor="co-name">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
                     <input id="co-name" className="input" autoComplete="name" aria-invalid={touched.name && !!fieldErrors.name} aria-describedby="co-name-err" value={contactName} onBlur={() => setTouched((t) => ({ ...t, name: true }))} onChange={(e) => setContactName(e.target.value)} placeholder={isAr ? "الاسم بالكامل" : "Full name"} />
@@ -298,18 +306,18 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
 
                 <div className="field">
                   <label className="field-label">{isAr ? "طريقة الاستلام" : "Fulfillment Method"}</label>
-                  <div className="flex gap-3 flex-wrap">
-                    <button type="button" className={`btn btn-sm ${fulfillment === "pickup" ? "btn-dark" : "btn-outline"}`} onClick={() => setFulfillment("pickup")}>
+                  <div className="checkout-options">
+                    <button type="button" aria-pressed={fulfillment === "pickup"} className={`checkout-option ${fulfillment === "pickup" ? "is-selected" : ""}`} onClick={() => setFulfillment("pickup")}>
                       {isAr ? "استلام آمن من فرع السيوف (مجاني)" : "El-Seyouf Branch Pickup (Free)"}
                     </button>
-                    <button type="button" className={`btn btn-sm ${fulfillment === "delivery" ? "btn-dark" : "btn-outline"}`} onClick={() => setFulfillment("delivery")}>
+                    <button type="button" aria-pressed={fulfillment === "delivery"} className={`checkout-option ${fulfillment === "delivery" ? "is-selected" : ""}`} onClick={() => setFulfillment("delivery")}>
                       {isAr ? "توصيل مؤمّن (150 ج.م)" : "Insured Delivery (150 EGP)"}
                     </button>
                   </div>
                 </div>
 
                 {fulfillment === "delivery" && (
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                  <div className="checkout-fields checkout-fields--2">
                     <div className="field">
                       <label className="field-label">{isAr ? "المحافظة" : "Governorate"}</label>
                       <select className="select" value={governorate} onChange={(e) => setGovernorate(e.target.value)}>
@@ -326,7 +334,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   </div>
                 )}
 
-                <label className="flex items-center gap-2 text-sm" style={{ cursor: "pointer" }}>
+                <label className="checkout-check">
                   <input type="checkbox" checked={giftWrap} onChange={(e) => setGiftWrap(e.target.checked)} />
                   <span>{isAr ? "إضافة تغليف هدية فاخر مع بطاقة دون إظهار السعر (+250 ج.م)" : "Luxury gift wrap with price-free card (+250 EGP)"}</span>
                 </label>
@@ -334,14 +342,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   <input className="input" value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} placeholder={isAr ? "رسالة الهدية..." : "Gift message..."} />
                 )}
 
-                <div className="field" style={{ maxWidth: 280 }}>
+                <div className="field checkout-coupon">
                   <label className="field-label">{isAr ? "كوبون المصنعية إن وجد" : "Coupon Code"}</label>
                   <input className="input" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder={isAr ? "أدخل الكوبون إن وجد" : "Enter coupon if available"} />
                 </div>
 
                 <button
                   type="button"
-                  className="btn btn-primary btn-lg"
+                  className="btn btn-primary btn-lg checkout-cta"
                   disabled={busy} aria-busy={busy}
                   onClick={issueQuote}
                 >
@@ -351,9 +359,9 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
             )}
 
             {step === 2 && quoteCalc && (
-              <div className="panel flex-col gap-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مراجعة السعر المثبّت من الخادم" : "Server-Locked Quote Review"}</h2>
+              <div className="panel checkout-panel">
+                <div className="checkout-quote-head">
+                  <h2 className="checkout-panel-title">{isAr ? "مراجعة السعر المثبّت من الخادم" : "Server-Locked Quote Review"}</h2>
                   <span className={`badge ${secondsLeft > 60 ? "badge-emerald" : "badge-burgundy"}`}>
                     <Clock size={13} />
                     <bdi className="tabular">
@@ -362,25 +370,25 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   </span>
                 </div>
 
-                <div className="panel-ivory text-sm flex-col gap-2">
-                  <div className="flex justify-between"><span>{isAr ? "المعدن" : "Metal"}</span><bdi className="tabular">{formatMoney(quoteCalc.metalTotalMinor, locale)}</bdi></div>
-                  <div className="flex justify-between"><span>{isAr ? "المصنعية" : "Workmanship"}</span><bdi className="tabular">{formatMoney(quoteCalc.workmanshipTotalMinor, locale)}</bdi></div>
-                  <div className="flex justify-between"><span>{isAr ? "الفصوص" : "Stones"}</span><bdi className="tabular">{formatMoney(quoteCalc.stonesTotalMinor, locale)}</bdi></div>
+                <div className="panel-ivory checkout-quote">
+                  <div className="checkout-quote-row"><span>{isAr ? "المعدن" : "Metal"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc.metalTotalMinor, locale)}</bdi></div>
+                  <div className="checkout-quote-row"><span>{isAr ? "المصنعية" : "Workmanship"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc.workmanshipTotalMinor, locale)}</bdi></div>
+                  <div className="checkout-quote-row"><span>{isAr ? "الفصوص" : "Stones"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc.stonesTotalMinor, locale)}</bdi></div>
                   {quoteCalc.discountTotalMinor > 0 && (
-                    <div className="flex justify-between text-emerald"><span>{isAr ? `خصم (${quoteCalc.appliedCouponCode})` : "Discount"}</span><bdi className="tabular">−{formatMoney(quoteCalc.discountTotalMinor, locale)}</bdi></div>
+                    <div className="checkout-quote-row text-emerald"><span>{isAr ? `خصم (${quoteCalc.appliedCouponCode})` : "Discount"}</span><bdi className="tabular price-nowrap">−{formatMoney(quoteCalc.discountTotalMinor, locale)}</bdi></div>
                   )}
-                  <div className="flex justify-between"><span>{isAr ? "التوصيل" : "Delivery"}</span><bdi className="tabular">{formatMoney(quoteCalc.deliveryMinor, locale)}</bdi></div>
+                  <div className="checkout-quote-row"><span>{isAr ? "التوصيل" : "Delivery"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc.deliveryMinor, locale)}</bdi></div>
                   {quoteCalc.giftWrapMinor > 0 && (
-                    <div className="flex justify-between"><span>{isAr ? "تغليف الهدية" : "Gift Wrap"}</span><bdi className="tabular">{formatMoney(quoteCalc.giftWrapMinor, locale)}</bdi></div>
+                    <div className="checkout-quote-row"><span>{isAr ? "تغليف الهدية" : "Gift Wrap"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc.giftWrapMinor, locale)}</bdi></div>
                   )}
                   <hr className="divider" />
-                  <div className="flex justify-between font-bold text-lg">
+                  <div className="checkout-quote-row checkout-quote-total">
                     <span>{isAr ? "المستحق النهائي" : "Total Payable"}</span>
-                    <bdi className="tabular text-gold">{formatMoney(quoteCalc.payableMinor, locale)}</bdi>
+                    <bdi className="tabular price-nowrap text-gold">{formatMoney(quoteCalc.payableMinor, locale)}</bdi>
                   </div>
                 </div>
 
-                <label className="flex items-start gap-2 text-sm" style={{ cursor: "pointer" }}>
+                <label className="checkout-check checkout-check--start">
                   <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
                   <span>
                     {isAr
@@ -389,12 +397,12 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   </span>
                 </label>
 
-                <div className="flex gap-3 flex-wrap">
+                <div className="checkout-actions">
                   {secondsLeft === 0 ? (
                     <button type="button" className="btn btn-dark" onClick={issueQuote}>{isAr ? "حدّث السعر" : "Refresh Quote"}</button>
                   ) : (
-                    <button type="button" className="btn btn-primary btn-lg" disabled={busy || !acceptedTerms} onClick={placeOrder}>
-                      {isAr ? `تأكيد الطلب والمتابعة للدفع (${formatMoney(quoteCalc.payableMinor, locale)})` : "Lock Unit & Continue to Payment"}
+                    <button type="button" className="btn btn-primary btn-lg checkout-cta checkout-pay-btn" disabled={busy || !acceptedTerms} onClick={placeOrder}>
+                      {isAr ? <>تأكيد الطلب والمتابعة للدفع (<bdi className="tabular price-nowrap">{formatMoney(quoteCalc.payableMinor, locale)}</bdi>)</> : "Lock Unit & Continue to Payment"}
                     </button>
                   )}
                   <button type="button" className="btn btn-outline" onClick={() => setStep(1)}>{isAr ? "رجوع" : "Back"}</button>
@@ -403,7 +411,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
             )}
 
             {step === 3 && createdOrder && (
-              <div className="panel flex-col gap-4">
+              <div className="panel checkout-panel">
                 <div className="callout callout-warning text-sm">
                   <ShieldCheck size={18} />
                   <span>
@@ -412,10 +420,10 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                       : "Local Demonstration Payment active — live payments disabled. Never enter real card details."}
                   </span>
                 </div>
-                <h2 style={{ fontSize: "1.2rem", margin: 0 }}>
+                <h2 className="checkout-panel-title">
                   {isAr ? `الطلب ${createdOrder.orderNumber}` : `Order ${createdOrder.orderNumber}`}
                 </h2>
-                <button type="button" className="btn btn-dark btn-lg" disabled={busy} onClick={payWithPaymobSandbox}>
+                <button type="button" className="btn btn-dark btn-lg checkout-cta" disabled={busy} onClick={payWithPaymobSandbox}>
                   <CreditCard size={18} />
                   {isAr ? "إتمام الدفع التجريبي عبر Paymob — لن يتم خصم أي مبلغ حقيقي" : "Complete demonstration payment with Paymob — no real charge"}
                 </button>
@@ -429,11 +437,11 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                     <option value="cancel">{isAr ? "إلغاء من العميل" : "Cancelled by User"}</option>
                   </select>
                 </div>
-                <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={executeSimulatedPayment}>
+                <button type="button" className="btn btn-primary btn-lg checkout-cta checkout-pay-btn" disabled={busy} onClick={executeSimulatedPayment}>
                   <CreditCard size={18} />
                   {isAr
-                    ? `إتمام دفع تجريبي بقيمة ${formatMoney(createdOrder.remainingDueMinor, locale)}`
-                    : `Simulate Paying ${formatMoney(createdOrder.remainingDueMinor, locale)}`}
+                    ? <>إتمام دفع تجريبي بقيمة <bdi className="tabular price-nowrap">{formatMoney(createdOrder.remainingDueMinor, locale)}</bdi></>
+                    : <>Simulate Paying <bdi className="tabular price-nowrap">{formatMoney(createdOrder.remainingDueMinor, locale)}</bdi></>}
                 </button>
 
                 {simResult && simResult.paymentStatus !== "captured" && (
@@ -461,13 +469,13 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
             )}
           </div>
 
-          <aside className="sticky-summary panel">
-            <h3 style={{ fontSize: "1.1rem", marginBottom: 12 }}>{isAr ? "القطع المختارة" : "Items"}</h3>
-            <div className="flex-col gap-2 text-sm">
+          <aside className="sticky-summary panel checkout-summary">
+            <h3 className="checkout-summary-title">{isAr ? "القطع المختارة" : "Items"}</h3>
+            <div className="checkout-items">
               {items.map((it) => (
-                <div key={it.productId + it.variantId} className="flex justify-between gap-2">
-                  <span>{it.quantity}× {isAr ? it.nameAr : it.nameEn}</span>
-                  <bdi className="tabular font-semibold">{formatMoney(it.priceMinor, locale)}</bdi>
+                <div key={it.productId + it.variantId} className="checkout-item">
+                  <span className="checkout-item-name">{it.quantity}× {isAr ? it.nameAr : it.nameEn}</span>
+                  {rateStatus === "demo" ? <span className="text-sm">{isAr ? "عند تحديث السوق" : "When market updates"}</span> : <bdi className="tabular price-nowrap font-semibold">{formatMoney(it.priceMinor, locale)}</bdi>}
                 </div>
               ))}
             </div>

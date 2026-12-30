@@ -10,3 +10,12 @@ Validation rejects implausible jumps over 10% vs the previous live snapshot.
 Recommended second source for cross-check: goldApi.dev Basic (USD 8/mo) or an iSagha
 commercial feed agreement (iSagha has no documented public API; do not scrape).
 GoldAPI.io/Metals.Dev are global spot only, not Egyptian market prices.
+
+Freshness contract: read paths reload rate/settings from Neon first, then pull
+Gramaty when the active rate is demo, stale, or its last provider check is over
+3 minutes old (55s throttle, persisted across instances). A refreshed snapshot
+is flushed to Neon before success, and catalog refreshes preserve a newer local
+live rate instead of erasing it. History shows real Gramaty/approved-manual
+snapshots only; demo seed rows never appear. Gramaty provides no global ounce
+price, so the UI hides it. Production quotes are blocked on demo/stale/paused
+rates; the isolated Sandbox Preview fixture remains separate.

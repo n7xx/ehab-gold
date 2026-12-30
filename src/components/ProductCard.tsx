@@ -66,12 +66,19 @@ export function ProductCard({
         </Link>
 
         <div className="product-price">
-          <bdi className="tabular">
-            {item.hasMultipleVariants && (
-              <span className="product-price-sub">{isAr ? "يبدأ من " : "From "}</span>
-            )}
-            {formatMoney(item.priceMinor, locale, item.currency)}
-          </bdi>
+          {item.rateStatus === "demo" ? (
+            <span className="product-price-sub">{isAr ? "السعر عند تحديث السوق" : "Price when market updates"}</span>
+          ) : (
+            <bdi className="tabular">
+              {item.hasMultipleVariants && (
+                <span className="product-price-sub">{isAr ? "يبدأ من " : "From "}</span>
+              )}
+              {formatMoney(item.priceMinor, locale, item.currency)}
+              {item.rateStatus === "stale" && (
+                <span className="product-price-sub"> {isAr ? "• آخر سعر معروف" : "• last known"}</span>
+              )}
+            </bdi>
+          )}
         </div>
 
         <ProductCardQuickView item={item} marketCode={marketCode} locale={locale} />

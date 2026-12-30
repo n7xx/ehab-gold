@@ -36,7 +36,7 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
 
   useEffect(() => {
     params.then((p) => {
-      setMCode(p.market === "sa" ? "sa" : "eg");
+      setMCode("eg");
       setLocale(p.locale === "en" ? "en" : "ar");
     });
   }, [params]);
@@ -123,12 +123,12 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
 
   if (created) {
     return (
-      <div className="container section-tight" style={{ maxWidth: 680 }}>
-        <div className="panel">
+      <div className="container section-tight book-page book-page--done">
+        <div className="panel book-done">
           <div className="flex items-center gap-3 mb-4">
             <CheckCircle2 size={34} color="#17634C" />
             <div>
-              <h1 style={{ fontSize: "1.5rem", margin: 0 }}>
+              <h1 className="book-done-title">
                 {created.depositStatus === "unpaid" ? (isAr ? "طلب حجز بانتظار العربون" : "Booking Request Awaiting Deposit") : (isAr ? "تم تأكيد موعدك في فرع السيوف" : "Your El-Seyouf Visit is Confirmed")}
               </h1>
               <div className="text-sm text-muted">
@@ -137,10 +137,10 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
             </div>
           </div>
 
-          <div className="panel-ivory text-sm flex-col gap-2 mb-4">
-            <div className="flex justify-between"><span>{isAr ? "نوع الخدمة" : "Service"}</span><strong>{isAr ? selectedSvc.ar : selectedSvc.en}</strong></div>
-            <div className="flex justify-between"><span>{isAr ? "التاريخ والوقت (القاهرة)" : "Date & Time (Cairo)"}</span><bdi className="tabular font-bold">{created.slotDate} • {created.slotTime}</bdi></div>
-            <div className="flex justify-between"><span>{isAr ? "حالة العربون" : "Deposit Status"}</span><span className={`badge ${created.depositStatus === "unpaid" ? "badge-amber" : "badge-emerald"}`}>{created.depositStatus === "unpaid" ? (isAr ? "غير مدفوع بعد" : "Unpaid") : created.depositStatus === "not_required" ? (isAr ? "لا عربون مطلوب" : "Not required") : created.depositStatus}</span></div>
+          <div className="panel-ivory book-summary">
+            <div className="book-summary-row"><span>{isAr ? "نوع الخدمة" : "Service"}</span><strong>{isAr ? selectedSvc.ar : selectedSvc.en}</strong></div>
+            <div className="book-summary-row"><span>{isAr ? "التاريخ والوقت (القاهرة)" : "Date & Time (Cairo)"}</span><bdi className="tabular font-bold">{created.slotDate} • {created.slotTime}</bdi></div>
+            <div className="book-summary-row"><span>{isAr ? "حالة العربون" : "Deposit Status"}</span><span className={`badge ${created.depositStatus === "unpaid" ? "badge-amber" : "badge-emerald"}`}>{created.depositStatus === "unpaid" ? (isAr ? "غير مدفوع بعد" : "Unpaid") : created.depositStatus === "not_required" ? (isAr ? "لا عربون مطلوب" : "Not required") : created.depositStatus}</span></div>
           </div>
 
           <div className="callout callout-warning text-xs mb-4">
@@ -150,7 +150,7 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
             )}
           </div>
 
-          <div className="flex gap-3 flex-wrap">
+          <div className="book-actions">
             <button type="button" className="btn btn-dark" onClick={downloadIcs}>
               <Download size={16} />
               {isAr ? "أضف للتقويم (.ics)" : "Add to Calendar (.ics)"}
@@ -163,10 +163,10 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
   }
 
   return (
-    <div className="container section-tight" style={{ maxWidth: 880 }}>
+    <div className="container section-tight book-page">
       <span className="eyebrow">{isAr ? "مركز الحجوزات • فرع السيوف" : "Appointment Center • El-Seyouf"}</span>
       <h1 className="section-title mb-2">{isAr ? "احجز زيارتك بوضوح تام" : "Book Your Showroom Visit"}</h1>
-      <p className="text-sm text-secondary mb-6">
+      <p className="text-sm text-secondary book-intro">
         {isAr
           ? "اختر نوع الخدمة لتعرف بالضبط ما الذي يضمنه الموعد قبل إدخال بياناتك."
           : "Pick a service type to see exactly what your reservation guarantees."}
@@ -174,29 +174,23 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
 
       {err && <div className="callout callout-error mb-4"><AlertTriangle size={18} />{err}</div>}
 
-      <form onSubmit={submit} className="panel flex-col gap-5">
+      <form onSubmit={submit} className="panel book-form">
         {/* Service Type Selection */}
         <div className="field">
-          <label className="field-label">{isAr ? "1. نوع الخدمة المطلوبة" : "1. Service Type"}</label>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+          <span className="field-label book-step-label">{isAr ? "1. نوع الخدمة المطلوبة" : "1. Service Type"}</span>
+          <div className="book-services">
             {SERVICES.map((svc) => (
               <button
                 key={svc.key}
                 type="button"
-                className="panel"
-                style={{
-                  textAlign: "start",
-                  padding: 14,
-                  cursor: "pointer",
-                  borderColor: serviceType === svc.key ? "var(--gold-dark)" : "var(--border)",
-                  background: serviceType === svc.key ? "var(--ivory-deep)" : "var(--white)",
-                }}
+                aria-pressed={serviceType === svc.key}
+                className={`book-service ${serviceType === svc.key ? "is-selected" : ""}`}
                 onClick={() => setServiceType(svc.key)}
               >
-                <div className="font-bold text-sm">{isAr ? svc.ar : svc.en}</div>
-                <div className="text-xs text-muted mt-1">{svc.noteAr}</div>
+                <span className="book-service-title">{isAr ? svc.ar : svc.en}</span>
+                <span className="book-service-note">{svc.noteAr}</span>
                 {svc.deposit > 0 && (
-                  <span className="badge badge-gold mt-2 tabular">{formatMoney(svc.deposit, locale)}</span>
+                  <span className="badge badge-gold book-service-deposit tabular price-nowrap">{formatMoney(svc.deposit, locale)}</span>
                 )}
               </button>
             ))}
@@ -204,9 +198,9 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
         </div>
 
         {/* Date & Slot Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 20 }} className="book-slot-grid">
+        <div className="book-slot-grid">
           <div className="field">
-            <label className="field-label" htmlFor="book-date">
+            <label className="field-label book-step-label" htmlFor="book-date">
               <Calendar size={14} style={{ display: "inline", marginInlineEnd: 6 }} />
               {isAr ? "2. اختر اليوم" : "2. Pick Date"}
             </label>
@@ -215,20 +209,22 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           </div>
 
           <div className="field">
-            <label className="field-label">
+            <span className="field-label book-step-label">
               <Clock size={14} style={{ display: "inline", marginInlineEnd: 6 }} />
               {isAr ? "3. اختر الوقت المتاح" : "3. Select Time Slot"}
-            </label>
-            <div className="flex gap-2 flex-wrap">
+            </span>
+            <div className="book-slots">
               {slots.map((s) => (
                 <button
                   key={s.time}
                   type="button"
                   disabled={!s.available}
-                  className={`btn btn-sm tabular ${slotTime === s.time ? "btn-dark" : "btn-outline"}`}
+                  aria-pressed={slotTime === s.time}
+                  className={`book-slot tabular ${slotTime === s.time ? "is-selected" : ""}`}
                   onClick={() => setSlotTime(s.time)}
                 >
-                  {s.time} ({isAr ? `${s.remaining} متاح` : `${s.remaining} left`})
+                  <span className="book-slot-time">{s.time}</span>
+                  <span className="book-slot-left">{isAr ? `${s.remaining} متاح` : `${s.remaining} left`}</span>
                 </button>
               ))}
             </div>
@@ -236,31 +232,30 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
         </div>
 
         {/* Details */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+        <div className="book-fields">
           <div className="field">
-            <label className="field-label">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
-            <input className="input" required value={contactName} onChange={(e) => setContactName(e.target.value)} />
+            <label className="field-label" htmlFor="book-name">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
+            <input id="book-name" className="input" autoComplete="name" required value={contactName} onChange={(e) => setContactName(e.target.value)} />
           </div>
           <div className="field">
-            <label className="field-label">{isAr ? "رقم الهاتف *" : "Phone *"}</label>
-            <input className="input tabular" dir="ltr" required value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+            <label className="field-label" htmlFor="book-phone">{isAr ? "رقم الهاتف *" : "Phone *"}</label>
+            <input id="book-phone" className="input tabular" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" required value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
           </div>
           <div className="field">
-            <label className="field-label">{isAr ? "عدد الحضور" : "Attendees"}</label>
-            <input className="input tabular" type="number" min={1} max={8} value={attendees} onChange={(e) => setAttendees(Number(e.target.value) || 1)} />
+            <label className="field-label" htmlFor="book-attendees">{isAr ? "عدد الحضور" : "Attendees"}</label>
+            <input id="book-attendees" className="input tabular" type="number" inputMode="numeric" min={1} max={8} value={attendees} onChange={(e) => setAttendees(Number(e.target.value) || 1)} />
           </div>
         </div>
 
         <div className="field">
-          <label className="field-label">{isAr ? "ملاحظات اختيارية (المقاسات إن عُرفت، تفضيل لغة)" : "Optional notes"}</label>
-          <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <label className="field-label" htmlFor="book-notes">{isAr ? "ملاحظات اختيارية (المقاسات إن عُرفت، تفضيل لغة)" : "Optional notes"}</label>
+          <textarea id="book-notes" className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
-        <button type="submit" className="btn btn-primary btn-lg" disabled={busy || !slotTime}>
+        <button type="submit" className="btn btn-primary btn-lg book-submit" disabled={busy || !slotTime}>
           {isAr ? "تأكيد الحجز في فرع السيوف" : "Confirm El-Seyouf Booking"}
         </button>
       </form>
-      <style>{`@media (max-width: 700px) { .book-slot-grid { grid-template-columns: 1fr !important; } }`}</style>
     </div>
   );
 }

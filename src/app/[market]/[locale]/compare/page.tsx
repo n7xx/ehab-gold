@@ -20,7 +20,7 @@ export default function ComparePage({ params }: { params: Promise<{ market: stri
 
   useEffect(() => {
     params.then((p) => {
-      setMCode(p.market === "sa" ? "sa" : "eg");
+      setMCode("eg"); // Egypt only
       setLocale(p.locale === "en" ? "en" : "ar");
     });
   }, [params]);

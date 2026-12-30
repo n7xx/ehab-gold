@@ -76,8 +76,8 @@ export function CatalogClient({
   const resetAll = () => router.push(pathname);
 
   const renderFilterControls = () => (
-    <div className="flex-col gap-4">
-      <div className="field">
+    <div className="catalog-filter-controls">
+      <div className="field catalog-filter-field">
         <label className="field-label">{isAr ? "الفئة" : "Category"}</label>
         <select
           className="select"
@@ -93,14 +93,15 @@ export function CatalogClient({
         </select>
       </div>
 
-      <div className="field">
+      <div className="field catalog-filter-field">
         <label className="field-label">{isAr ? "العيار" : "Karat"}</label>
         <div className="tab-pills">
           {["all", "24", "21", "18", "14"].map((k) => (
             <button
               key={k}
               type="button"
-              className={`tab-pill ${(initialFilters.karat ?? "all") === k ? "active" : ""}`}
+              aria-pressed={(initialFilters.karat ?? "all") === k}
+              className={`tab-pill catalog-karat-pill ${(initialFilters.karat ?? "all") === k ? "active" : ""}`}
               onClick={() => applyFilter({ karat: k })}
             >
               {k === "all" ? (isAr ? "الكل" : "All") : `${k}K`}
@@ -109,7 +110,7 @@ export function CatalogClient({
         </div>
       </div>
 
-      <div className="field">
+      <div className="field catalog-filter-field">
         <label className="field-label">{isAr ? "لون الذهب" : "Gold Color"}</label>
         <select
           className="select"
@@ -123,11 +124,13 @@ export function CatalogClient({
         </select>
       </div>
 
-      <div className="field">
+      <div className="field catalog-filter-field">
         <label className="field-label">{isAr ? "الميزانية (ج.م)" : "Price Range (EGP)"}</label>
-        <div className="flex gap-2">
+        <div className="catalog-price-range">
           <input
             type="number"
+            inputMode="numeric"
+            aria-label={isAr ? "أقل سعر" : "Minimum price"}
             className="input tabular"
             placeholder={isAr ? "من" : "Min"}
             defaultValue={initialFilters.minPrice ?? ""}
@@ -135,6 +138,8 @@ export function CatalogClient({
           />
           <input
             type="number"
+            inputMode="numeric"
+            aria-label={isAr ? "أعلى سعر" : "Maximum price"}
             className="input tabular"
             placeholder={isAr ? "إلى" : "Max"}
             defaultValue={initialFilters.maxPrice ?? ""}
@@ -143,7 +148,7 @@ export function CatalogClient({
         </div>
       </div>
 
-      <div className="field">
+      <div className="field catalog-filter-field">
         <label className="field-label">{isAr ? "التوفر" : "Availability"}</label>
         <select
           className="select"
@@ -156,29 +161,28 @@ export function CatalogClient({
         </select>
       </div>
 
-      <button type="button" className="btn btn-outline btn-sm" onClick={resetAll}>
+      <button type="button" className="btn btn-outline btn-sm catalog-clear-filters" onClick={resetAll}>
         {isAr ? "مسح كل الفلاتر" : "Clear all filters"}
       </button>
     </div>
   );
 
   return (
-    <div className="container section-tight">
-      <div className="section-header" style={{ marginBottom: 20 }}>
+    <div className="container section-tight catalog-page">
+      <div className="section-header catalog-head">
         <div>
           <h1 className="section-title">{isAr ? headingAr : headingEn}</h1>
           {(subAr || subEn) && (
             <p className="section-subtitle text-sm">{isAr ? subAr : subEn}</p>
           )}
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-sm text-muted tabular">
+        <div className="catalog-toolbar">
+          <span className="catalog-count tabular">
             {isAr ? `${total} قطعة` : `${total} pieces`}
           </span>
           <select
             aria-label={isAr ? "ترتيب النتائج" : "Sort results"}
-            className="select"
-            style={{ width: "auto", minHeight: 38 }}
+            className="select catalog-sort"
             value={initialFilters.sort ?? "relevance"}
             onChange={(e) => applyFilter({ sort: e.target.value })}
           >
@@ -191,7 +195,8 @@ export function CatalogClient({
           </select>
           <button
             type="button"
-            className="btn btn-outline btn-sm"
+            className="btn btn-outline btn-sm catalog-filter-toggle"
+            aria-haspopup="dialog"
             onClick={() => setDrawerOpen(true)}
           >
             <SlidersHorizontal size={15} />
@@ -206,12 +211,12 @@ export function CatalogClient({
           e.preventDefault();
           applyFilter({ q: searchInput.trim() || undefined });
         }}
-        className="flex gap-2 mb-4"
-        style={{ maxWidth: 620 }}
+        className="catalog-search"
       >
         <input
           type="search"
-          className="input"
+          aria-label={isAr ? "بحث في الكتالوج" : "Search the catalog"}
+          className="input catalog-search-input"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder={
@@ -220,7 +225,7 @@ export function CatalogClient({
               : "Try: 21K ring size 17 under EGP 30,000"
           }
         />
-        <button type="submit" className="btn btn-dark">
+        <button type="submit" className="btn btn-dark catalog-search-btn">
           <Search size={16} />
           {isAr ? "بحث" : "Search"}
         </button>
@@ -228,14 +233,14 @@ export function CatalogClient({
 
       {/* Removable Smart Parsed Filter Chips */}
       {parsedQuery && parsedQuery.chips.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-4" aria-label={isAr ? "فلاتر مفهومة من البحث" : "Parsed search filters"}>
+        <div className="catalog-chips" aria-label={isAr ? "فلاتر مفهومة من البحث" : "Parsed search filters"}>
           <span className="text-xs text-muted">{isAr ? "تم فهم البحث كـ:" : "Understood as:"}</span>
           {parsedQuery.chips.map((ch) => (
             <span key={ch.key + ch.value} className="badge badge-gold">
               {isAr ? ch.labelAr : ch.labelEn}
             </span>
           ))}
-          <button type="button" className="btn-link text-xs" onClick={resetAll}>
+          <button type="button" className="btn-link catalog-chip-clear" onClick={resetAll}>
             {isAr ? "إزالة البحث" : "Clear"}
           </button>
         </div>
@@ -271,15 +276,15 @@ export function CatalogClient({
       )}
 
       {/* Main layout: Sidebar desktop + Product Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 28, alignItems: "start" }} className="catalog-layout">
-        <aside className="panel desktop-only" style={{ position: "sticky", top: 140 }}>
-          <h3 style={{ fontSize: "1.05rem", marginBottom: 14 }}>{isAr ? "تصفية النتائج" : "Refine"}</h3>
+      <div className="catalog-layout">
+        <aside className="panel catalog-filters desktop-only">
+          <h3 className="catalog-filters-title">{isAr ? "تصفية النتائج" : "Refine"}</h3>
           {renderFilterControls()}
         </aside>
 
         <div>
           {items.length === 0 ? (
-            <div className="panel text-center" style={{ padding: "48px 24px", textAlign: "center" }}>
+            <div className="panel catalog-empty">
               <h3 className="mb-2">{isAr ? "لا توجد قطع مطابقة لكل الشروط الحالية" : "No exact matches for your filters"}</h3>
               <p className="text-secondary text-sm mb-4">
                 {isAr
@@ -291,7 +296,7 @@ export function CatalogClient({
               </button>
             </div>
           ) : (
-            <div className="product-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
+            <div className="product-grid catalog-grid">
               {items.map((item) => (
                 <ProductCard key={item.id} item={item} marketCode={marketCode} locale={locale} />
               ))}
@@ -300,10 +305,10 @@ export function CatalogClient({
 
           {/* Shareable Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between mt-6 flex-wrap gap-3">
+            <div className="catalog-pagination">
               <button
                 type="button"
-                className="btn btn-outline btn-sm"
+                className="btn btn-outline btn-sm catalog-page-btn"
                 disabled={page <= 1}
                 onClick={() => applyFilter({ page: String(page - 1) })}
               >
@@ -314,7 +319,7 @@ export function CatalogClient({
               </span>
               <button
                 type="button"
-                className="btn btn-outline btn-sm"
+                className="btn btn-outline btn-sm catalog-page-btn"
                 disabled={page >= totalPages}
                 onClick={() => applyFilter({ page: String(page + 1) })}
               >
@@ -328,26 +333,21 @@ export function CatalogClient({
       {/* Filter Drawer */}
       {drawerOpen && (
         <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)}>
-          <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="flex items-center justify-between">
-              <h3 style={{ margin: 0 }}>{isAr ? "تصفية الكتالوج" : "Filter Catalog"}</h3>
-              <button type="button" className="icon-action" onClick={() => setDrawerOpen(false)} aria-label="Close">
-                <X size={20} color="#27211B" />
+          <div className="drawer-panel catalog-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={isAr ? "تصفية الكتالوج" : "Filter Catalog"}>
+            <div className="catalog-drawer-head">
+              <h3 className="catalog-drawer-title">{isAr ? "تصفية الكتالوج" : "Filter Catalog"}</h3>
+              <button type="button" className="catalog-drawer-close" onClick={() => setDrawerOpen(false)} aria-label={isAr ? "إغلاق الفلاتر" : "Close filters"}>
+                <X size={20} />
               </button>
             </div>
             {renderFilterControls()}
-            <button type="button" className="btn btn-primary w-full mt-4" onClick={() => setDrawerOpen(false)}>
+            <button type="button" className="btn btn-primary catalog-drawer-cta" onClick={() => setDrawerOpen(false)}>
               {isAr ? `عرض ${total} قطعة` : `Show ${total} pieces`}
             </button>
           </div>
         </div>
       )}
 
-      <style>{`
-        @media (max-width: 960px) {
-          .catalog-layout { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
     </div>
   );
 }

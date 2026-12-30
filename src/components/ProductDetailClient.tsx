@@ -93,7 +93,7 @@ export function ProductDetailClient({
     sameKaratAlts: CatalogItemView[];
     priceAlts: CatalogItemView[];
     rate: { id: string; status: string; recordedAt: string; sourceName: string };
-    currency: "EGP" | "SAR";
+    currency: "EGP";
   };
   marketCode: MarketCode;
   locale: Locale;

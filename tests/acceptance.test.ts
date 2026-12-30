@@ -14,6 +14,8 @@ import {
   createBookingAtomic,
   createQuoteForLines,
   generateBridalSuggestions,
+  getActiveRateSnapshot,
+  getRateHistory,
   getProductDetail,
   getShareView,
   processPaymentWebhook,
@@ -374,5 +376,76 @@ test("30. Sandbox quote references a persisted inactive rate snapshot (Postgres 
   } finally {
     if (prevSandbox === undefined) delete process.env.SANDBOX_TEST_MODE; else process.env.SANDBOX_TEST_MODE = prevSandbox;
     if (prevPaymob === undefined) delete process.env.PAYMOB_MODE; else process.env.PAYMOB_MODE = prevPaymob;
+  }
+});
+
+test("31. Real Egyptian rates only: demo history excluded, production demo quote blocked, live rate prices catalog/bridal/quote", () => {
+  const db = getDb();
+  // Seed provides one demo placeholder and no fabricated history.
+  assert.equal(getRateHistory(24).length, 0);
+  const demo = getActiveRateSnapshot();
+  assert.equal(demo.status, "demo");
+  assert.equal(demo.source_name, "demo-placeholder");
+
+  const now = Date.now();
+  const ins = db.prepare(
+    `INSERT OR REPLACE INTO rate_snapshots
+     (id, market_code, currency, source_name, status, sell_24_minor, buy_24_minor, sell_21_minor, buy_21_minor,
+      sell_18_minor, buy_18_minor, sell_14_minor, buy_14_minor, pound_sell_minor, pound_buy_minor,
+      ounce_usd_cents, sequence_num, is_active, recorded_at)
+     VALUES (?, 'eg', 'EGP', ?, ?, 634900, 632600, 555500, 553500, 476100, 474400, 370300, 368900,
+             4444000, 4428000, 1, ?, ?, ?)`
+  );
+  ins.run("rate_test_demo_hist", "demo-placeholder", "demo", 900, 0, new Date(now - 3600_000).toISOString());
+  ins.run("rate_test_manual_hist", "manual-admin", "live", 901, 0, new Date(now - 1800_000).toISOString());
+  ins.run("rate_test_gramaty", "gramaty", "live", 902, 0, new Date(now - 60_000).toISOString());
+  const history = getRateHistory(24);
+  assert.deepEqual(history.map((h) => h.id), ["rate_test_manual_hist", "rate_test_gramaty"]);
+
+  // Production: demo placeholder never quotes.
+  const prevEnv = process.env.NODE_ENV;
+  const prevSandbox = process.env.SANDBOX_TEST_MODE;
+  (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+  delete process.env.SANDBOX_TEST_MODE;
+  try {
+    const blocked = createQuoteForLines({
+      ownerToken: "gst_demo_prod",
+      items: [{ productId: "prod_pricing_ring", variantId: "var_pr_17", quantity: 1 }],
+    });
+    assert.equal(blocked.ok, false);
+    if (!blocked.ok) assert.equal(blocked.code, "RATE_STALE");
+
+    // Activate the live Gramaty snapshot: quote, catalog and bridal all use it.
+    db.prepare("UPDATE rate_snapshots SET is_active = 0 WHERE is_active = 1").run();
+    db.prepare("UPDATE rate_snapshots SET is_active = 1 WHERE id = 'rate_test_gramaty'").run();
+    const live = getActiveRateSnapshot();
+    assert.equal(live.status, "live");
+    assert.equal(live.sell_21_minor, 555500);
+    const quote = createQuoteForLines({
+      ownerToken: "gst_live_prod",
+      items: [{ productId: "prod_pricing_ring", variantId: "var_pr_17", quantity: 1 }],
+    });
+    assert.equal(quote.ok, true);
+    if (quote.ok) {
+      assert.equal(quote.rateSnapshotId, "rate_test_gramaty");
+      assert.equal(quote.calculation.lines[0].rateSellPerGramMinor, 555500);
+      assert.equal(quote.calculation.currency, "EGP");
+    }
+    const catalog = queryCatalog({ limit: 5 });
+    assert.equal(catalog.rateStatus, "live");
+    assert.equal(catalog.rateSource, "gramaty");
+    assert.equal(catalog.currency, "EGP");
+    assert.ok(catalog.items.every((i) => i.currency === "EGP" && i.rateSource === "gramaty"));
+    const detail = getProductDetail("solitaire-classic-sample");
+    assert.equal(detail?.rate.sourceName, "gramaty");
+    assert.equal(detail?.variants[0].rateSellPerGramMinor, 555500);
+    const bridal = generateBridalSuggestions({ budgetMinor: 20000000, priorities: ["rings"] });
+    assert.ok(bridal[0].items.every((i) => i.rateSource === "gramaty" && i.currency === "EGP"));
+  } finally {
+    (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+    if (prevSandbox === undefined) delete process.env.SANDBOX_TEST_MODE; else process.env.SANDBOX_TEST_MODE = prevSandbox;
+    db.prepare("UPDATE rate_snapshots SET is_active = 0 WHERE is_active = 1").run();
+    db.prepare("UPDATE rate_snapshots SET is_active = 1 WHERE id = 'rate_active_demo'").run();
+    db.prepare("DELETE FROM rate_snapshots WHERE id LIKE 'rate_test_%'").run();
   }
 });
