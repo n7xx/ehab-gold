@@ -143,3 +143,10 @@
 - دليل: اختبار رجوع جديد رقم 30، ومجموعة اختبارات 23/23، وlint بلا أخطاء، وtypecheck وbuild ناجحان. Quote API محلي بوضع Sandbox لمنتج prod_bars_003 نجح بسعر fixture عيار 24.
 - نشر Preview جديد https://ehab-gold-mjesykytj-n7xxs-projects.vercel.app على كوميت 676b256 وhealth ok، وProduction أعيد نشره. خطوة Paymob التالية: متصفح حي مسجل على Preview لإصدار عرض السعر وإنشاء طلب وفتح Paymob checkout بكارت اختبار رسمي ثم تحقق webhook.
 - الأعداد ثابتة: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
+
+## تحقيق Quote على Preview المنشور — 2026-12-30
+- Preview السابق https://ehab-gold-mjesykytj-n7xxs-projects.vercel.app على كوميت 676b256: استدعاء Quote من خارج جلسة Vercel رجع 401 Protected deployment، لكن سجل runtime لنفس deployment أظهر طلب المتصفح الحقيقي POST /api/v1/quotes وفشل durable mutation بسبب check constraint `rate_snapshots_ounce_usd_cents_check`: fixture Sandbox كان `ounce_usd_cents=0` وPostgres يشترط أكبر من صفر. ده يثبت SANDBOX_TEST_MODE كان ساريا، والسبب لم يكن payload الواجهة.
+- الإصلاح: fixture Sandbox بقى `ounce_usd_cents=265000` حتميا ومطابقا للمخطط، مع upsert يصلح أي صف محلي قديم بصفر. نفس فئة الخطأ في Gramaty refresh اتصلحت بحفظ آخر ounce موجب بدل إدخال صفر. لا تجاوز لحماية Production ولا flags عميل.
+- اختبارات 23/23، lint بلا أخطاء (تحذير سابق واحد)، typecheck وbuild ناجحان. رفع GitHub كوميت 8b93f679dbb33189f7dfbd0525a19bdb70e6567d.
+- Preview جديد READY: https://ehab-gold-9lpfz0uzs-n7xxs-projects.vercel.app على نفس الكوميت. `/api/v1/rates` عليه رجع 200 وfixture Sandbox بـ ounce 265000، وhealth Neon ok وsyncLoaded=true و40 جدولا.
+- إثبات POST /api/v1/quotes على Preview الجديد لسه محتاج موافقة إجراء الشبكة المحمية بعد انتهاء مهلة الموافقة في محاولة التحقق المباشر؛ لا يعتبر quote المنشور مثبتا بعد حتى يرجع 200 من نفس Preview. T26 وT34 يبقيان DOING، والأعداد VERIFIED 43 وDOING 2 وBLOCKED 0 من 45.
