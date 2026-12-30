@@ -38,7 +38,7 @@
 | T31 | Verify market data | VERIFIED | gold | GOLD_API_SETUP.md | Gramaty حي موثق | API حي سابق | مصدر مرخص ثان مالك |
 | T32 | Gold prices and calculations | VERIFIED | prices | prices page | تاريخ أحدث 24 | typecheck |  |
 | T33 | Validate quotations | VERIFIED | pricing | pricing.ts | مثال 21650/19650 | tests 15/15 |  |
-| T34 | Persistence and inventory | DOING | /api/health/db | src/lib/postgres.ts | Neon متصلة، 40 جدول، probe ناجحة، وترحيل runtime جار | curl حي 200 | لا VERIFIED حتى بقاء سجلات التطبيق بعد إعادة نشر |
+| T34 | Persistence and inventory | VERIFIED | admin/storefront | src/lib/postgres.ts, admin, Blob | أدمن ehabgold_admin: منتج prod_919b7c7 معدل ومصنعية 135 وvariant C كمية 6 ومخزون 10 وصورة Blob خاصة تظهر أدمن ومتجر وبحث وإعلان عربي وإنجليزي يبقى ويظهر وquote_ttl 300 وطلب EG-2026-25904 captured وفاتورة INV-EG-499702 وحجز BK-2026-6560 وبحث منتجين وسعر 10,337.50، وبعد إعادة نشر Production وPreview health Neon ok و40 جدولا والمنتج والصورة والإعلان والطلب باقون | tests 32/32 ومتصفح حي وإعادة نشر |  |
 | T35 | Admin access | VERIFIED | admin | bootstrap-admin | RBAC وbootstrap بلا كلمة سر في Git | فحص كود | MFA واستعادة بريد مالك |
 | T36 | Admin workflows | VERIFIED | admin | admin page | منتجات وطلبات وأسعار maker-checker | فحص كود | CRUD أوسع لاحق |
 | T37 | Backend speed | VERIFIED | backend |  | API محلي سريع، بلا قياس p95 رسمي | Lighthouse TBT 40ms موبايل | قياس حمل لاحق |
@@ -211,3 +211,10 @@
 - اختبارات 32/32 تشمل رجوع تجاوز optimizer لصور وسيط Blob فقط، وlint بلا أخطاء (تحذيران سابقان)، وtypecheck وbuild ناجحان.
 - T34 تبقى DOING حتى نشر الإصلاح وإعادة تحقق متصفح لصفحة المنتج والبحث وبقاء الصورة بعد إعادة نشر. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.
 - نشر إصلاح صورة Blob: GitHub 7757912191435f05b083ca8b9bf6b7b1c37cd216، Production READY https://ehab-gold-ocyvsew0e-n7xxs-projects.vercel.app، Preview READY https://ehab-gold-7p3q8e8da-n7xxs-projects.vercel.app. تحقق حي Production: صفحة منتج test-t34-synthetic-product-2026-12-30-b16787 وبحث TEST T34 رجعا 200 ووسم الصورة يشير مباشرة إلى `/api/v1/images?...` من غير `_next/image` للوسيط، وطلب الصورة نفسه 200 وContent-Type image/jpeg وJPEG 800x1000 بحجم 25,941 بايت. health Neon ok وsyncLoaded=true و40 جدولا وproducts=122 وorders=3. إعادة تحقق متصفح بصري وبقاء بعد إعادة نشر لاحقة ما زالت خطوة قفل T34.
+
+
+## قفل T34 وتسليم 45/45 — 2026-12-30
+- دليل متصفح أدمن ehabgold_admin كامل: منتج prod_919b7c7 معدل ومصنعية 135، variant C كمية 6، مخزون إجمالي 10، صورة Blob خاصة تظهر أدمن ومتجر وبحث، إعلان عربي وإنجليزي يبقى ويظهر، quote_ttl 300، طلب EG-2026-25904 captured وفاتورة INV-EG-499702، حجز BK-2026-6560، بحث منتجين وسعر 10,337.50 يعكس المصنعية.
+- إعادة نشر Production READY https://ehab-gold-j01e6tw3a-n7xxs-projects.vercel.app وPreview READY https://ehab-gold-e54t2q2d3-n7xxs-projects.vercel.app من كوميت ef1678a، وبعدها health Neon ok وsyncLoaded=true و40 جدولا وprobe ناجحة ومنتجات 122 ومستخدمين 10 وطلبات 3، والمنتج والإعلان باقون، وطلب الصورة 200 image/jpeg بحجم 25,941 بايت، وحالة الطلب لغير المالك 403 لا 404.
+- اختبارات 32/32 وlint بلا أخطاء (تحذيران سابقان) وtypecheck نظيف.
+- T34 VERIFIED. الأعداد النهائية: VERIFIED 45، DOING 0، BLOCKED 0، المجموع 45. تقرير التسليم الشامل في HANDOVER_REPORT.md، مع حدود إطلاق تجاري وقرارات مالك متبقية ولا ادعاء دفع حي أو بيانات حقيقية.
