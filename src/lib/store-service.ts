@@ -137,6 +137,22 @@ export function setSetting(key: string, value: unknown) {
 }
 
 export function getActiveRateSnapshot(): RateSnapshot {
+  // Automated sandbox test mode: server env only, never client flags.
+  // Deterministic fixture prices for Paymob sandbox testing outside market
+  // hours. Live/demonstration modes keep strict freshness checks below.
+  if (process.env.SANDBOX_TEST_MODE === "true" && (process.env.PAYMOB_MODE ?? "test") === "test") {
+    return {
+      id: "rate_sandbox_fixture", market_code: "eg", currency: "EGP",
+      source_name: "sandbox-fixture", status: "live",
+      sell_24_minor: 480000, buy_24_minor: 478000,
+      sell_21_minor: 420000, buy_21_minor: 418000,
+      sell_18_minor: 360000, buy_18_minor: 358000,
+      sell_14_minor: 280000, buy_14_minor: 278000,
+      pound_sell_minor: 3360000, pound_buy_minor: 3344000,
+      ounce_usd_cents: 0, sequence_num: 0, is_active: 1,
+      recorded_at: new Date().toISOString(),
+    } as RateSnapshot;
+  }
   const db = getDb();
   const r = toPlain<RateSnapshot>(
     db.prepare("SELECT * FROM rate_snapshots WHERE is_active = 1 ORDER BY sequence_num DESC LIMIT 1").get()
