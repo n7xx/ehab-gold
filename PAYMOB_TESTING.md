@@ -138,3 +138,7 @@ Steps:
 - Remaining proof for T26: this order (or a new Sandbox transaction)
   reaching `captured`, surviving a redeploy, and appearing in admin
   payments. Until then T26 stays DOING.
+
+## نشر إصلاح التسوية — 2026-12-30
+- كوميت بعيد 7bc34c0 منشور Production وPreview READY، وإعادة نشر Production أثبتت بقاء orders=2 وطلب EG-2026-50293 (403 لغير المالك).
+- captured غير مثبت بعد من خارج جلسة صاحب الطلب؛ الخطوة المشروعة التالية فتح رابط الرجوع الموقّع في متصفحه لتشغيل reconcile، أو انتظار webhook retry، ثم التحقق من أدمن payments. لا إعادة دفع.

@@ -165,3 +165,10 @@
 - الإصلاح: تحديث جداول الدفع من Neon قبل webhook وreconcile وintention وstatus وأدمن payments وصفحتي حالة الدفع وتأكيد الطلب، وflush على مستوى الصفوف المتغيرة فقط بtriggers، وتسلسل حدود durable داخل instance، ومسح تتبع التغيير بعد التحميل، وتسجيل نتيجة webhook من غير أسرار، وتجاهل TOKEN callback من غير mutation، وendpoint تسوية /api/payments/paymob/reconcile يتحقق HMAC لباراميترات رجوع Paymob الموقعة مع مبلغ وعملة ومرجع وintegration وidempotency على رقم المعاملة كبديل مشروع لو webhook فات.
 - اختبارات 27/27 تشمل تسوية موقعة تلتقط مرة واحدة وباراميترات معدلة مرفوضة وwebhook متأخر duplicate، وlint بلا أخطاء (تحذير سابق) وtypecheck وbuild ناجحان.
 - T26 تبقى DOING حتى يثبت captured للطلب الحالي أو معاملة جديدة وبقاء بعد إعادة نشر وصف أدمن. الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
+
+## رفع ونشر إصلاح Paymob — 2026-12-30 بعد موافقة المالك
+- اترفع إصلاح 1dbe64e إلى GitHub بكوميت بعيد 7bc34c0 على production/ehab-gold-upgrade.
+- Preview READY: https://ehab-gold-n2zf35uk1-n7xxs-projects.vercel.app (محمي 302 لغير المسجل). Production READY على نفس الكوميت، ثم إعادة نشر Production ثانية READY للتحقق من البقاء.
+- health بعد إعادة النشر: Neon ok وsyncLoaded=true و40 جدولا وprobe ناجحة وproducts 120 وusers 9 وorders 2، والموقع 200. طلب EG-2026-50293 باقي (status لغير المالك 403 لا 404).
+- captured للطلب الحالي غير مثبت من خارج جلسة المالك: لا باراميترات رجوع موقعة متاحة هنا ولا جلسة أدمن، ولم يعاد الدفع ولم يزور webhook. إثباته يحتاج فتح صفحة الرجوع الموقعة في متصفح صاحب الطلب (reconcile تلقائي) أو webhook retry من Paymob، ثم صف أدمن payments.
+- T26 وT34 يبقيان DOING بمعيار صارم. الأعداد: VERIFIED 43، DOING 2، BLOCKED 0، المجموع 45.
