@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { loginIdentifierCandidates, normalizeLoginIdentifier } from "../src/lib/login-identifier";
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -45,4 +46,20 @@ test("payment boundaries refresh from Neon and flush is row-level", () => {
   ]) {
     assert.match(readFileSync(f, "utf8"), /PAYMENT_REFRESH_TABLES/, f);
   }
+});
+
+test("admin login accepts a bare username as well as an email", () => {
+  assert.equal(normalizeLoginIdentifier("  EhabGold_Admin "), "ehabgold_admin");
+  assert.deepEqual(loginIdentifierCandidates("ehabgold_admin"), [
+    "ehabgold_admin",
+    "ehabgold_admin@ehabgold.local",
+  ]);
+  assert.deepEqual(loginIdentifierCandidates("Owner@Example.com"), ["owner@example.com"]);
+  const adminPage = readFileSync("src/app/admin/page.tsx", "utf8");
+  assert.match(adminPage, /اسم المستخدم أو البريد الإلكتروني/);
+  assert.match(adminPage, /id="admin-identifier"[^>]*type="text"/);
+  assert.equal(adminPage.includes('id="admin-email"'), false);
+  const loginRoute = readFileSync("src/app/api/v1/auth/login/route.ts", "utf8");
+  assert.match(loginRoute, /identifier/);
+  assert.match(loginRoute, /role <> 'customer'/);
 });

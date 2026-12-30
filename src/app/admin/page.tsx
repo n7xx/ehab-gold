@@ -27,7 +27,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState<Tab>("overview");
 
   // Login
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export default function AdminPage() {
     const res = await fetch("/api/v1/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     });
     const j = await res.json();
     if (!res.ok) setErr(j.messageAr || "بيانات الدخول غير صحيحة.");
@@ -195,8 +195,8 @@ export default function AdminPage() {
           {err && <div className="callout callout-error text-sm mb-3">{err}</div>}
           <form onSubmit={login} className="flex-col gap-3">
             <div className="field">
-              <label className="field-label" htmlFor="admin-email">البريد الإلكتروني</label>
-              <input id="admin-email" className="input" dir="ltr" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <label className="field-label" htmlFor="admin-identifier">اسم المستخدم أو البريد الإلكتروني</label>
+              <input id="admin-identifier" className="input" dir="ltr" type="text" autoComplete="username" placeholder="ehabgold_admin" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
             </div>
             <div className="field">
               <label className="field-label" htmlFor="admin-password">كلمة المرور</label>
