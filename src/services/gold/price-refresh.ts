@@ -36,8 +36,8 @@ export async function refreshGoldPrices(force = false): Promise<RefreshResult> {
     try {
       const snapshot = await new GramatyProvider().fetchLatest();
       const db = getDb();
-      const prev = toPlain<{ sell_21_minor: number; recorded_at: string; source_name: string; status: string }>(
-        db.prepare("SELECT sell_21_minor, recorded_at, source_name, status FROM rate_snapshots WHERE is_active = 1 ORDER BY sequence_num DESC LIMIT 1").get()
+      const prev = toPlain<{ sell_21_minor: number; recorded_at: string; source_name: string; status: string; ounce_usd_cents: number }>(
+        db.prepare("SELECT sell_21_minor, recorded_at, source_name, status, ounce_usd_cents FROM rate_snapshots WHERE is_active = 1 ORDER BY sequence_num DESC LIMIT 1").get()
       );
       if (prev && prev.source_name === "gramaty" && prev.recorded_at >= snapshot.checkedAt) {
         return { ok: true, updated: false, source: snapshot.source, checkedAt: snapshot.checkedAt, sell21Minor: karat(snapshot, 21).sellMinor };
@@ -54,7 +54,7 @@ export async function refreshGoldPrices(force = false): Promise<RefreshResult> {
         tx.prepare(
           `INSERT INTO rate_snapshots
            (id, market_code, currency, source_name, status, sell_24_minor, buy_24_minor, sell_21_minor, buy_21_minor, sell_18_minor, buy_18_minor, sell_14_minor, buy_14_minor, pound_sell_minor, pound_buy_minor, ounce_usd_cents, sequence_num, is_active, recorded_at)
-           VALUES (?, 'eg', 'EGP', ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)`
+           VALUES (?, 'eg', 'EGP', ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
         ).run(
           newId("rate"),
           snapshot.source,
@@ -63,6 +63,9 @@ export async function refreshGoldPrices(force = false): Promise<RefreshResult> {
           karat(snapshot, 18).sellMinor, karat(snapshot, 18).buyMinor,
           karat(snapshot, 14).sellMinor, karat(snapshot, 14).buyMinor,
           snapshot.goldPound.sellMinor, snapshot.goldPound.buyMinor,
+          // Gramaty has no global ounce price. Preserve the last known
+          // positive value; PostgreSQL rejects 0 for this column.
+          prev && prev.ounce_usd_cents > 0 ? prev.ounce_usd_cents : 1,
           seq,
           snapshot.checkedAt
         );

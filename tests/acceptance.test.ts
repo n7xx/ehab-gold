@@ -362,12 +362,15 @@ test("30. Sandbox quote references a persisted inactive rate snapshot (Postgres 
     });
     assert.equal(res.ok, true);
     if (res.ok) assert.equal(res.rateSnapshotId, "rate_sandbox_fixture");
-    const snap = toPlain<{ id: string; is_active: number; source_name: string }>(
-      db.prepare("SELECT id, is_active, source_name FROM rate_snapshots WHERE id = 'rate_sandbox_fixture'").get()
+    const snap = toPlain<{ id: string; is_active: number; source_name: string; ounce_usd_cents: number }>(
+      db.prepare("SELECT id, is_active, source_name, ounce_usd_cents FROM rate_snapshots WHERE id = 'rate_sandbox_fixture'").get()
     );
     assert.equal(snap?.id, "rate_sandbox_fixture");
     assert.equal(snap?.is_active, 0);
     assert.equal(snap?.source_name, "sandbox-fixture");
+    // Regression: Preview quote flush failed on Postgres check
+    // rate_snapshots_ounce_usd_cents_check when this fixture used 0.
+    assert.ok((snap?.ounce_usd_cents ?? 0) > 0);
   } finally {
     if (prevSandbox === undefined) delete process.env.SANDBOX_TEST_MODE; else process.env.SANDBOX_TEST_MODE = prevSandbox;
     if (prevPaymob === undefined) delete process.env.PAYMOB_MODE; else process.env.PAYMOB_MODE = prevPaymob;

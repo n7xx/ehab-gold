@@ -149,7 +149,9 @@ export function getActiveRateSnapshot(): RateSnapshot {
       sell_18_minor: 360000, buy_18_minor: 358000,
       sell_14_minor: 280000, buy_14_minor: 278000,
       pound_sell_minor: 3360000, pound_buy_minor: 3344000,
-      ounce_usd_cents: 0, sequence_num: 0, is_active: 0,
+      // PostgreSQL requires ounce_usd_cents > 0; keep the sandbox fixture
+      // deterministic and schema-valid instead of using 0 as "unknown".
+      ounce_usd_cents: 265000, sequence_num: 0, is_active: 0,
       recorded_at: new Date().toISOString(),
     } as RateSnapshot;
     // Persist the fixture row (inactive) so quotes/orders referencing it
@@ -158,11 +160,12 @@ export function getActiveRateSnapshot(): RateSnapshot {
     // flush fails and the API returns a persistence error.
     try {
       getDb().prepare(
-        `INSERT OR IGNORE INTO rate_snapshots
+        `INSERT INTO rate_snapshots
          (id, market_code, currency, source_name, status, sell_24_minor, buy_24_minor,
           sell_21_minor, buy_21_minor, sell_18_minor, buy_18_minor, sell_14_minor, buy_14_minor,
           pound_sell_minor, pound_buy_minor, ounce_usd_cents, sequence_num, is_active, recorded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET ounce_usd_cents = excluded.ounce_usd_cents`
       ).run(
         fixture.id, fixture.market_code, fixture.currency, fixture.source_name, fixture.status,
         fixture.sell_24_minor, fixture.buy_24_minor, fixture.sell_21_minor, fixture.buy_21_minor,
