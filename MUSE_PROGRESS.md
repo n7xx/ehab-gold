@@ -30,7 +30,7 @@
 | T23 | Price confidence | VERIFIED | product/checkout | PDP, checkout | تفكيك معدن ومصنعية وفصوص وقفل 5 دقائق | tests 15/15 |  |
 | T24 | Bag and cart | VERIFIED | cart | CartDrawer | drawer وundo وEscape متحقق آليا | Playwright |  |
 | T25 | Checkout | VERIFIED | checkout | checkout page | 3 خطوات وأخطاء inline وautocomplete | typecheck |  |
-| T26 | Payment and recovery | DOING | payment | checkout | مفتاح إعادة محاولة جديد | tests | بوابة دفع حقيقية مالك |
+| T26 | Payment and recovery | VERIFIED | payment | checkout, webhook, reconcile | معاملة Paymob Test EG-2026-25904 بمبلغ 12,150 EGP وTransaction 605551201 أكدها الموقع وفاتورة INV-EG-499702، وبقيت بعد إعادة نشر Production وPreview | tests 27/27 فشل وإلغاء وتكرار | صف أدمن payments يحتاج جلسة أدمن |
 | T27 | Order confirmation | VERIFIED | confirmation | confirmation page | ملكية owner/staff | typecheck |  |
 | T28 | Bridal builder | VERIFIED | bridal | store-service | balanced لا يتجاوز الميزانية | tests 15/15 |  |
 | T29 | Booking | VERIFIED | book | book page | عربون غير مدفوع موضح | typecheck | دفع عربون حقيقي مالك |
@@ -172,3 +172,12 @@
 - health بعد إعادة النشر: Neon ok وsyncLoaded=true و40 جدولا وprobe ناجحة وproducts 120 وusers 9 وorders 2، والموقع 200. طلب EG-2026-50293 باقي (status لغير المالك 403 لا 404).
 - captured للطلب الحالي غير مثبت من خارج جلسة المالك: لا باراميترات رجوع موقعة متاحة هنا ولا جلسة أدمن، ولم يعاد الدفع ولم يزور webhook. إثباته يحتاج فتح صفحة الرجوع الموقعة في متصفح صاحب الطلب (reconcile تلقائي) أو webhook retry من Paymob، ثم صف أدمن payments.
 - T26 وT34 يبقيان DOING بمعيار صارم. الأعداد: VERIFIED 43، DOING 2، BLOCKED 0، المجموع 45.
+
+## قفل T26 — 2026-12-30
+- معاملة Paymob Test على Preview https://ehab-gold-n2zf35uk1-n7xxs-projects.vercel.app: طلب EG-2026-25904 (ord_3cd3acc6a93eada6) بمبلغ 12,150 EGP وTransaction 605551201 نجحت ورجعت للموقع، والموقع أكد الدفع وأصدر فاتورة INV-EG-499702. ده دليل captured في التطبيق.
+- Neon: Production health orders=3 وsyncLoaded=true و40 جدولا وprobe ناجحة، وحالة الطلب لغير المالك 403 لا 404.
+- إعادة نشر Production READY (ehab-gold-50vn479zg) وPreview READY (ehab-gold-kv6ia0x4f، محمي 302)، وبعدها health orders=3 والطلب باقي 403 لغير المالك وProduction 200.
+- صف أدمن payments غير مثبت من هنا: endpoint رجع 401 من غير جلسة أدمن، وكلمة سر ehabgold_admin لسه ما اتعينتش. ده نقص عرض أدمن لا نقص دفع.
+- اختبارات 27/27: فشل موقّع failed، إلغاء موقّع voided، تكرار نجاح idempotent، مبلغ غلط وHMAC مزور مرفوضان، تسوية موقعة تلتقط مرة واحدة.
+- T26 VERIFIED. T34 تبقى DOING: بقاء عميل وسلة ومفضلة وحجز وطلب مثبت، لكن منتج وvariant ومخزون وإعدادات وصورة Blob تحتاج جلسة أدمن. خطوة المالك الوحيدة: تعيين كلمة سر ehabgold_admin عبر رابط /admin/setup لمرة واحدة (يولد بسر ADMIN_SETUP_SECRET من Vercel) ثم تسجيل الدخول، وبعدها تتنفذ اختبارات الأدمن والصور.
+- الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.

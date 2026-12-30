@@ -142,3 +142,11 @@ Steps:
 ## نشر إصلاح التسوية — 2026-12-30
 - كوميت بعيد 7bc34c0 منشور Production وPreview READY، وإعادة نشر Production أثبتت بقاء orders=2 وطلب EG-2026-50293 (403 لغير المالك).
 - captured غير مثبت بعد من خارج جلسة صاحب الطلب؛ الخطوة المشروعة التالية فتح رابط الرجوع الموقّع في متصفحه لتشغيل reconcile، أو انتظار webhook retry، ثم التحقق من أدمن payments. لا إعادة دفع.
+
+## Captured proof and T26 closure — 2026-12-30
+- Paymob Test transaction on Preview `https://ehab-gold-n2zf35uk1-n7xxs-projects.vercel.app`: order **EG-2026-25904** (`ord_3cd3acc6a93eada6`), **12,150 EGP**, Transaction **605551201**, returned to the store, merchant confirmed payment and issued invoice **INV-EG-499702**. This is application-level captured proof.
+- Neon production health: `orders=3`, `syncLoaded=true`, 40 tables, probe ok. Order status endpoint returns 403 without owner cookie (exists, owner-only), not 404.
+- Redeployed Production (READY, `ehab-gold-50vn479zg`) and Preview (READY, `ehab-gold-kv6ia0x4f`, protected 302). After redeploy: health still `orders=3`, order still present (403 unauthenticated), production home 200. Order persistence across redeploy proven.
+- Admin payments row not proven here: `/api/v1/admin/payments` returns 401 without an admin session and `ehabgold_admin` password is not set yet. This is an admin-visibility gap, not a payment gap.
+- Automated suite 27/27: signed failure -> failed, signed void -> voided, duplicate success idempotent, wrong amount and forged HMAC rejected, signed reconcile captures once.
+- **T26 VERIFIED.** Live payments remain disabled.
