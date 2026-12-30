@@ -10,6 +10,7 @@ import {
   getPaymobConfig,
   splitContactName,
 } from "@/services/payments";
+import { durableMutation } from "@/lib/pg-sync";
 
 /**
  * POST /api/payments/paymob/intention
@@ -69,7 +70,7 @@ function billingFromOrder(order: OrderRow) {
   };
 }
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   if (!assertSameOrigin(req)) {
     return NextResponse.json({ code: "FORBIDDEN_ORIGIN" }, { status: 403 });
   }
@@ -203,4 +204,8 @@ export async function POST(req: NextRequest) {
     }
     throw err;
   }
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

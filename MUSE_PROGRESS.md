@@ -99,3 +99,16 @@
 - الهيدر: SiteShell بقى Server Component، وجزر client للبحث والإجراءات والميجا والموبايل ناف.
 - Lighthouse موبايل محلي 5 جولات: وسيط Performance 88 (كان 84)، وزن 487KiB (كان 553)، TBT وسيط 378ms، LCP وسيط 2.55s، Accessibility 100، SEO 69 noindex مقصود.
 - الأعداد: VERIFIED 43، DOING 2 (T26 معاملة Paymob Sandbox حقيقية وT34 ترحيل Neon الكامل)، BLOCKED 0. المجموع 45.
+
+## ترحيل Neon — حالة صارمة
+- T34 رجع DOING. طبقة pg-sync: تحميل كامل من Neon عند بدء الخادم عبر instrumentation، وكتابة راجعة incremental للجداول المتغيرة فقط بtriggers، وbulk inserts، ومعالجة schema drift.
+- health حي: ok وconnected و40 جدول وprobe ناجحة وcounts products 120 users 6 orders 0، وsyncError بقى null بعد إصلاح bookings.updated_at، لكن syncLoaded لسه false في العينة واختبار بقاء عميل مسجل بعد إعادة نشر لم يكتمل لأن طلب التسجيل احتاج موافقة ولم ينفذ.
+- لا VERIFIED لT34 أو T26 حتى بقاء سجل تطبيق بعد إعادة نشر ومعاملة Paymob Sandbox موثقة.
+- الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0. المجموع 45.
+
+## اختبار بقاء Neon وPaymob — 2026-12-29 ليلا (بموافقة المالك)
+- تسجيل عميل اختبار اصطناعي على المنشور نجح 201 وusers بقت 7 في نفس النسخة، لكن بعد إعادة نشر Vercel رجعت users إلى 6 وsyncLoaded false: العميل لم يبق. السبب: setInterval flush يتجمد بين استدعاءات serverless وinstrumentation لا يضمن نفس lambda.
+- إصلاح محلي b8dd762 وما بعده: syncLoaded عبر globalThis، aliases PAYMOB_CARD_INTEGRATION_ID وPAYMOB_WALLET_INTEGRATION_ID، وensurePostgresLoaded مرة واحدة لكل عملية في register/login/health، وflush فوري await بعد التسجيل.
+- رفع GitHub للإصلاح لم ينفذ: موافقة الإجراء انتهت مهلتها، فالمنشور ما زال 2e8c782. إعادة النشر من نفس الفرع تمت وhealth ok لكن بلا الإصلاح.
+- Paymob Sandbox: مفاتيح Test وwebhook مضبوطة في Vercel وPaymob سابقا، لكن معاملة Sandbox حقيقية لم تنفذ بعد وتحتاج متصفحا لإتمام checkout Paymob الرسمي بكارت اختبار.
+- T34 وT26 يبقيان DOING. الأعداد: VERIFIED 43، DOING 2، BLOCKED 0، المجموع 45.

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, newId, nowIso, toPlain, withTx, writeAudit } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { getActiveRateSnapshot, setSetting } from "@/lib/store-service";
+import { durableMutation } from "@/lib/pg-sync";
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const user = await getSessionUser();
   if (!canPerformRole(user, ["admin", "pricing"])) {
     return NextResponse.json(requireAuthError(user ? "FORBIDDEN" : "UNAUTHORIZED"), { status: user ? 403 : 401 });
@@ -124,4 +125,8 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ code: "INVALID_ACTION" }, { status: 422 });
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
+import { durableRead } from "@/lib/pg-sync";
 
 /**
  * GET /api/payments/paymob/status?orderId=...
  * Owner-only payment status read for the processing page poll. Reflects the
  * webhook-confirmed state stored on the order, never redirect parameters.
  */
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   const orderId = req.nextUrl.searchParams.get("orderId") ?? "";
   if (!orderId) return NextResponse.json({ code: "VALIDATION_ERROR" }, { status: 422 });
 
@@ -58,4 +59,8 @@ export async function GET(req: NextRequest) {
     currency: order.currency,
     sandbox: true,
   });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

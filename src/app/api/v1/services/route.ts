@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, newId, nowIso, toPlain } from "@/lib/db";
 import { getOwnerToken } from "@/lib/auth";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 const ReqSchema = z.object({
   requestType: z.enum(["custom", "repair", "exchange", "sell_gold", "corporate", "consultation", "contact", "return"]),
@@ -10,7 +11,7 @@ const ReqSchema = z.object({
   payload: z.record(z.string(), z.unknown()).default({}),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = ReqSchema.safeParse(body);
   if (!parsed.success) {
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, id, requestNumber: num, status: "received" }, { status: 201 });
 }
 
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   const cert = req.nextUrl.searchParams.get("certificate");
   if (cert) {
     const unit = toPlain<{
@@ -67,4 +68,12 @@ export async function GET(req: NextRequest) {
     });
   }
   return NextResponse.json({ ok: true });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

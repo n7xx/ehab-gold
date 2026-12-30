@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createQuoteForLines } from "@/lib/store-service";
 import { generateOwnerToken, getOwnerToken, OWNER_COOKIE } from "@/lib/auth";
+import { durableMutation } from "@/lib/pg-sync";
 
 const QuoteSchema = z.object({
   items: z.array(
@@ -18,7 +19,7 @@ const QuoteSchema = z.object({
   giftWrap: z.boolean().optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = QuoteSchema.safeParse(body);
@@ -53,4 +54,8 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return NextResponse.json({ code: "BAD_REQUEST", message: err instanceof Error ? err.message : "Invalid request" }, { status: 400 });
   }
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

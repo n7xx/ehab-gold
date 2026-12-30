@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createAtomicHold } from "@/lib/store-service";
 import { getDb, nowIso } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, OWNER_COOKIE } from "@/lib/auth";
+import { durableMutation } from "@/lib/pg-sync";
 
 const HoldSchema = z.object({
   unitIds: z.array(z.string().min(1)).min(1),
@@ -10,7 +11,7 @@ const HoldSchema = z.object({
   ttlSeconds: z.number().int().min(30).max(1800).optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = HoldSchema.safeParse(body);
   if (!parsed.success) {
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
   return res;
 }
 
-export async function DELETE(req: NextRequest) {
+async function DELETE_handler(req: NextRequest) {
   const holdId = req.nextUrl.searchParams.get("holdId");
   if (!holdId) {
     return NextResponse.json({ code: "VALIDATION_ERROR" }, { status: 422 });
@@ -51,4 +52,12 @@ export async function DELETE(req: NextRequest) {
     "UPDATE inventory_units SET status = 'available', hold_id = NULL, hold_expires_at = NULL, updated_at = ? WHERE hold_id = ? AND status = 'held'"
   ).run(now, holdId);
   return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(...args: Parameters<typeof DELETE_handler>) {
+  return durableMutation(() => DELETE_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

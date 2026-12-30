@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb, newId, nowIso, toPlain, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, OWNER_COOKIE } from "@/lib/auth";
 import { createQuoteForLines, getProductDetail } from "@/lib/store-service";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 async function ensureOwner() {
   let owner = await getOwnerToken();
@@ -105,7 +106,7 @@ function hydrateCart(ownerToken: string) {
   };
 }
 
-export async function GET() {
+async function GET_handler() {
   const { owner, isNew } = await ensureOwner();
   const data = hydrateCart(owner);
   const res = NextResponse.json(data);
@@ -123,7 +124,7 @@ const AddSchema = z.object({
   options: z.record(z.string(), z.unknown()).optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = AddSchema.safeParse(body);
   if (!parsed.success) {
@@ -182,7 +183,7 @@ export async function POST(req: NextRequest) {
   return res;
 }
 
-export async function PATCH(req: NextRequest) {
+async function PATCH_handler(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const { owner } = await ensureOwner();
   const db = getDb();
@@ -204,7 +205,7 @@ export async function PATCH(req: NextRequest) {
   return NextResponse.json(hydrateCart(owner));
 }
 
-export async function DELETE(req: NextRequest) {
+async function DELETE_handler(req: NextRequest) {
   const lineId = req.nextUrl.searchParams.get("lineId");
   const { owner } = await ensureOwner();
   const db = getDb();
@@ -217,4 +218,20 @@ export async function DELETE(req: NextRequest) {
   }
   db.prepare("UPDATE carts SET version = version + 1, updated_at = ? WHERE id = ?").run(nowIso(), cart.id);
   return NextResponse.json(hydrateCart(owner));
+}
+
+export async function DELETE(...args: Parameters<typeof DELETE_handler>) {
+  return durableMutation(() => DELETE_handler(...args));
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function PATCH(...args: Parameters<typeof PATCH_handler>) {
+  return durableMutation(() => PATCH_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

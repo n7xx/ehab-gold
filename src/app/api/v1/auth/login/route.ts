@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ensurePostgresLoaded } from "@/lib/pg-sync";
 import { z } from "zod";
 import { getDb, toPlain } from "@/lib/db";
 import { createSession, hashPassword, SESSION_COOKIE, verifyPassword } from "@/lib/auth";
 import { assertSameOrigin, clientIp, rateLimit } from "@/lib/security";
+import { durableMutation } from "@/lib/pg-sync";
 
 const LoginSchema = z.object({
   email: z.string().email(),
@@ -11,7 +13,8 @@ const LoginSchema = z.object({
 
 const DUMMY_HASH = hashPassword("dummy-password-for-timing");
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
+  await ensurePostgresLoaded().catch(() => undefined);
   if (!assertSameOrigin(req)) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403 });
   const limit = rateLimit(`login:${clientIp(req)}`, 10, 15 * 60_000);
   if (!limit.allowed) {
@@ -43,4 +46,8 @@ export async function POST(req: NextRequest) {
     maxAge: 7 * 86400,
   });
   return res;
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

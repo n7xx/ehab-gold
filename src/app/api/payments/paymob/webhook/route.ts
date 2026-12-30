@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PaymobConfigError, getPaymobWebhookConfig, processPaymobWebhook } from "@/services/payments";
+import { durableMutation } from "@/lib/pg-sync";
 
 /**
  * POST /api/payments/paymob/webhook?hmac=<signature>
@@ -7,7 +8,7 @@ import { PaymobConfigError, getPaymobWebhookConfig, processPaymobWebhook } from 
  * callback is the only source of truth for payment state; the browser
  * redirect is never trusted.
  */
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   let config;
   try {
     config = getPaymobWebhookConfig();
@@ -42,4 +43,8 @@ export async function POST(req: NextRequest) {
     },
     { status: result.httpStatus }
   );
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, newId, nowIso, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 const SaveSchema = z.object({
   title: z.string().min(1).max(120),
@@ -25,7 +26,7 @@ const SaveSchema = z.object({
   allowVoting: z.boolean().optional(),
 });
 
-export async function GET() {
+async function GET_handler() {
   const owner = await getOwnerToken();
   if (!owner) return NextResponse.json({ sets: [] });
   const db = getDb();
@@ -41,7 +42,7 @@ export async function GET() {
   return NextResponse.json({ sets });
 }
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = SaveSchema.safeParse(body);
   if (!parsed.success) {
@@ -96,4 +97,12 @@ export async function POST(req: NextRequest) {
     res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

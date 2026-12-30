@@ -3,8 +3,9 @@ import { z } from "zod";
 import { getShareView } from "@/lib/store-service";
 import { getDb, newId, nowIso, toPlain } from "@/lib/db";
 import { getOwnerToken } from "@/lib/auth";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
-export async function GET(
+async function GET_handler(
   _req: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
@@ -28,7 +29,7 @@ const VoteSchema = z.object({
   note: z.string().max(240).optional(),
 });
 
-export async function POST(
+async function POST_handler(
   req: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
@@ -53,7 +54,7 @@ export async function POST(
   return NextResponse.json({ ok: true });
 }
 
-export async function DELETE(
+async function DELETE_handler(
   _req: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
@@ -69,4 +70,16 @@ export async function DELETE(
   }
   db.prepare("UPDATE share_tokens SET revoked = 1 WHERE token = ?").run(token);
   return NextResponse.json({ ok: true, revoked: true });
+}
+
+export async function DELETE(...args: Parameters<typeof DELETE_handler>) {
+  return durableMutation(() => DELETE_handler(...args));
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

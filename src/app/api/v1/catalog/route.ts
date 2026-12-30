@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { queryCatalog } from "@/lib/store-service";
+import { durableRead } from "@/lib/pg-sync";
 
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const result = queryCatalog({
     market: sp.get("market") ?? "eg",
@@ -22,4 +23,8 @@ export async function GET(req: NextRequest) {
     limit: sp.get("limit") ? Number(sp.get("limit")) : 24,
   });
   return NextResponse.json(result);
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

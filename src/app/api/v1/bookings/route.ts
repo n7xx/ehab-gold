@@ -4,6 +4,7 @@ import { createBookingAtomic } from "@/lib/store-service";
 import { getDb, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
 import { stripSecrets } from "@/lib/security";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 const BookingSchema = z.object({
   branchId: z.string().default("seyouf"),
@@ -17,7 +18,7 @@ const BookingSchema = z.object({
   items: z.array(z.object({ productId: z.string(), variantId: z.string().optional(), unitId: z.string().optional(), titleAr: z.string().optional() })).optional(),
 });
 
-export async function GET() {
+async function GET_handler() {
   const owner = await getOwnerToken();
   const user = await getSessionUser();
   if (!owner && !user) return NextResponse.json({ bookings: [] });
@@ -36,7 +37,7 @@ export async function GET() {
   return NextResponse.json({ bookings: list });
 }
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = BookingSchema.safeParse(body);
   if (!parsed.success) {
@@ -62,4 +63,12 @@ export async function POST(req: NextRequest) {
     res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

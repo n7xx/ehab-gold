@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { processPaymentWebhook } from "@/lib/store-service";
+import { durableMutation } from "@/lib/pg-sync";
 
 const WebhookSchema = z.object({
   providerEventId: z.string().min(3),
@@ -11,7 +12,7 @@ const WebhookSchema = z.object({
   currency: z.string().default("EGP"),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   if (process.env.NODE_ENV === "production" && process.env.DEMO_MODE !== "true") {
     return NextResponse.json({ code: "SIMULATOR_DISABLED_IN_PROD" }, { status: 403 });
   }
@@ -26,4 +27,8 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return NextResponse.json({ code: "WEBHOOK_ERROR", message: err instanceof Error ? err.message : "Error" }, { status: 400 });
   }
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

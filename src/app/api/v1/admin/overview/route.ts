@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { getDb, toPlainList } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { getActiveRateSnapshot, getSetting } from "@/lib/store-service";
+import { durableRead } from "@/lib/pg-sync";
 
-export async function GET() {
+async function GET_handler() {
   const user = await getSessionUser();
   if (!canPerformRole(user, ["admin", "sales", "pricing", "inventory", "finance", "content", "support"])) {
     return NextResponse.json(requireAuthError(user ? "FORBIDDEN" : "UNAUTHORIZED"), { status: user ? 403 : 401 });
@@ -72,4 +73,8 @@ export async function GET() {
     serviceReqs,
     auditLogs,
   });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

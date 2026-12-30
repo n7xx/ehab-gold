@@ -3,8 +3,9 @@ import { getDb, nowIso, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { stripSecrets } from "@/lib/security";
 import { rescheduleBookingAtomic } from "@/lib/store-service";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
-export async function GET(
+async function GET_handler(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -32,7 +33,7 @@ export async function GET(
   return NextResponse.json({ ...stripSecrets(b), items: JSON.parse(String(b.items_json || "[]")) });
 }
 
-export async function PATCH(
+async function PATCH_handler(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -66,4 +67,12 @@ export async function PATCH(
   }
 
   return NextResponse.json({ code: "INVALID_ACTION" }, { status: 422 });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function PATCH(...args: Parameters<typeof PATCH_handler>) {
+  return durableMutation(() => PATCH_handler(...args));
 }

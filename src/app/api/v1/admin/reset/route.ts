@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { runSeed } from "@/lib/seed";
+import { durableMutation } from "@/lib/pg-sync";
 
-export async function POST() {
+async function POST_handler() {
   if (process.env.NODE_ENV === "production" && process.env.DEMO_MODE !== "true") {
     return NextResponse.json({ code: "RESET_DISABLED_IN_PROD" }, { status: 403 });
   }
@@ -12,4 +13,8 @@ export async function POST() {
   }
   const res = runSeed({ forceReset: true });
   return NextResponse.json({ ok: true, ...res });
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

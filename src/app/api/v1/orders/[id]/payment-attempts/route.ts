@@ -4,13 +4,14 @@ import { getDb, newId, nowIso, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { processPaymentWebhook } from "@/lib/store-service";
 import { paymentSimulatorAllowed } from "@/lib/security";
+import { durableMutation } from "@/lib/pg-sync";
 
 const AttemptSchema = z.object({
   idempotencyKey: z.string().min(6).max(100),
   outcome: z.enum(["success", "pending", "fail", "cancel", "duplicate_webhook", "timeout"]).default("success"),
 });
 
-export async function POST(
+async function POST_handler(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -163,4 +164,8 @@ export async function POST(
     currency: order.currency,
   });
   return NextResponse.json({ attemptId, providerReference: providerRef, redirectTo: "cancelled", ...r });
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

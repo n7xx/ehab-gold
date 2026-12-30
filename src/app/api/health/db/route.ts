@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
+import { ensurePostgresLoaded } from "@/lib/pg-sync";
 import { postgresHealth } from "@/lib/postgres";
 import { postgresSyncLoaded } from "@/lib/pg-sync";
 import { getDb } from "@/lib/db";
+import { durableRead } from "@/lib/pg-sync";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+async function GET_handler() {
+  await ensurePostgresLoaded().catch(() => undefined);
   try {
     const health = await postgresHealth();
     const counts = {
@@ -23,4 +26,8 @@ export async function GET() {
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

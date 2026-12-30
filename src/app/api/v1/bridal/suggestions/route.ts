@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { generateBridalSuggestions } from "@/lib/store-service";
+import { durableMutation } from "@/lib/pg-sync";
 
 const Schema = z.object({
   budgetEgp: z.number().min(5000).max(5000000),
@@ -9,7 +10,7 @@ const Schema = z.object({
   pinnedProductIds: z.record(z.string(), z.string()).optional(),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = Schema.safeParse(body);
   if (!parsed.success) {
@@ -22,4 +23,8 @@ export async function POST(req: NextRequest) {
     pinnedProductIds: parsed.data.pinnedProductIds,
   });
   return NextResponse.json({ suggestions });
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

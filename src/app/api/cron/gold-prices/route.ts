@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { refreshGoldPrices } from "@/services/gold/price-refresh";
+import { durableRead } from "@/lib/pg-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
  * Authorization: Bearer <CRON_SECRET>. Configure CRON_SECRET in the
  * deployment environment; without it this endpoint stays closed.
  */
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret) {
     return NextResponse.json({ code: "CRON_NOT_CONFIGURED" }, { status: 503 });
@@ -18,4 +19,8 @@ export async function GET(req: NextRequest) {
   }
   const result = await refreshGoldPrices(true);
   return NextResponse.json(result, { status: result.ok ? 200 : 502 });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

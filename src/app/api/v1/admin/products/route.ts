@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb, newId, nowIso, toPlainList, withTx, writeAudit } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { assertSameOrigin } from "@/lib/security";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 const CreateSchema = z.object({
   nameAr: z.string().min(2).max(160),
@@ -29,7 +30,7 @@ async function requireAdmin(req: NextRequest) {
   return canPerformRole(user, ["admin", "inventory", "content"]) ? user : null;
 }
 
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   const user = await requireAdmin(req);
   if (!user) return NextResponse.json(requireAuthError("UNAUTHORIZED"), { status: 401 });
   const db = getDb();
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ products });
 }
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const user = await requireAdmin(req);
   if (!user) return NextResponse.json(requireAuthError("UNAUTHORIZED"), { status: 401 });
   const parsed = CreateSchema.safeParse(await req.json().catch(() => null));
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, productId, slug }, { status: 201 });
 }
 
-export async function PATCH(req: NextRequest) {
+async function PATCH_handler(req: NextRequest) {
   const user = await requireAdmin(req);
   if (!user) return NextResponse.json(requireAuthError("UNAUTHORIZED"), { status: 401 });
   const parsed = PatchSchema.safeParse(await req.json().catch(() => null));
@@ -93,4 +94,16 @@ export async function PATCH(req: NextRequest) {
   }
   writeAudit({ actorId: user.id, actorRole: user.role, action: "PRODUCT_UPDATED", entityType: "product", entityId: d.productId, after: { ...d } });
   return NextResponse.json({ ok: true });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function PATCH(...args: Parameters<typeof PATCH_handler>) {
+  return durableMutation(() => PATCH_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

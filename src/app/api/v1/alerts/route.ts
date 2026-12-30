@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, newId, nowIso } from "@/lib/db";
+import { durableMutation } from "@/lib/pg-sync";
 
 const AlertSchema = z.object({
   type: z.enum(["price", "stock"]),
@@ -13,7 +14,7 @@ const AlertSchema = z.object({
   channel: z.enum(["whatsapp", "email", "sms"]).default("whatsapp"),
 });
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = AlertSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ code: "VALIDATION_ERROR" }, { status: 422 });
@@ -28,4 +29,8 @@ export async function POST(req: NextRequest) {
     ).run(newId("sal"), parsed.data.productId ?? "", parsed.data.variantId ?? null, parsed.data.contact, nowIso());
   }
   return NextResponse.json({ ok: true, notice: "تنبيه غير ملزم سعريًا • تجريبي" }, { status: 201 });
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, toPlain, toPlainList } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { stripSecrets } from "@/lib/security";
+import { durableRead } from "@/lib/pg-sync";
 
-export async function GET(
+async function GET_handler(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
@@ -45,4 +46,8 @@ export async function GET(
   );
 
   return NextResponse.json({ order: stripSecrets(order), lines, paymentAttempts: attempts });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

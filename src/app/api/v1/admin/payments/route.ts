@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, toPlain } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
+import { durableRead } from "@/lib/pg-sync";
 
 /** Paymob/test payment attempts for admin. Test rows never count as revenue. */
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   const user = await getSessionUser();
   if (!canPerformRole(user, ["admin", "finance", "sales"])) {
     return NextResponse.json(requireAuthError(user ? "FORBIDDEN" : "UNAUTHORIZED"), {
@@ -28,4 +29,8 @@ export async function GET(req: NextRequest) {
     ).all(...args)
   );
   return NextResponse.json({ payments: rows ?? [], testMode: process.env.PAYMOB_MODE !== "live" });
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }

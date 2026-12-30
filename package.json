@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/acceptance.test.ts",
+    "test": "tsx --test tests/acceptance.test.ts tests/paymob.test.ts tests/persistence.test.ts",
     "seed": "tsx src/lib/seed.ts",
     "bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
     "prebuild": "node scripts/generate-brand-assets.mjs && node scripts/generate-font.mjs"

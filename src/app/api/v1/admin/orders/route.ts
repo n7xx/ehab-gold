@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb, nowIso, toPlain, writeAudit } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
 import { assertSameOrigin } from "@/lib/security";
+import { durableMutation } from "@/lib/pg-sync";
 
 const PatchSchema = z.object({
   orderId: z.string().min(1),
@@ -21,7 +22,7 @@ const TRANSITIONS: Record<string, string[]> = {
   on_hold: ["confirmed", "cancelled"],
 };
 
-export async function PATCH(req: NextRequest) {
+async function PATCH_handler(req: NextRequest) {
   if (!assertSameOrigin(req)) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403 });
   const user = await getSessionUser();
   if (!canPerformRole(user, ["admin", "sales", "finance"])) {
@@ -60,4 +61,8 @@ export async function PATCH(req: NextRequest) {
     after: { status: parsed.data.status },
   });
   return NextResponse.json({ ok: true, status: parsed.data.status });
+}
+
+export async function PATCH(...args: Parameters<typeof PATCH_handler>) {
+  return durableMutation(() => PATCH_handler(...args));
 }

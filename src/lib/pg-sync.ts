@@ -19,7 +19,8 @@ import { ensurePostgresMigrated, postgresConfigured } from "./postgres";
 let pool: Pool | null = null;
 let lastChanges = -1;
 let flushing: Promise<void> | null = null;
-let loaded = false;
+const syncState = globalThis as Record<string, unknown>;
+function setLoaded(v:boolean){ syncState.__ehabPgSyncLoaded=v; }
 
 function getPool(): Pool {
   if (!pool) {
@@ -88,7 +89,7 @@ export async function loadFromPostgres(): Promise<{ tables: number; rows: number
     if ((countRes.rows[0]?.n ?? 0) === 0) {
       // First boot against an empty Neon: push the seeded dataset up.
       await flushToPostgres(true);
-      loaded = true;
+      setLoaded(true);
       return { tables: tables.length, rows: 0, seeded: true };
     }
     let total = 0;
@@ -130,7 +131,7 @@ export async function loadFromPostgres(): Promise<{ tables: number; rows: number
     } finally {
       db.exec("PRAGMA foreign_keys = ON;");
     }
-    loaded = true;
+    setLoaded(true);
     lastChanges = currentChanges();
     return { tables: tables.length, rows: total, seeded: false };
   } finally {
@@ -163,7 +164,7 @@ export async function flushToPostgres(force = false): Promise<boolean> {
       if (!force) {
         try {
           const dirty = (db.prepare("SELECT name FROM _dirty_tables").all() as { name: string }[]).map((r) => r.name);
-          tables = tables.filter((t) => dirty.includes(t));
+          if (dirty.length) tables = tables.filter((t) => dirty.includes(t));
           db.exec("DELETE FROM _dirty_tables");
         } catch { /* full flush fallback */ }
       }
@@ -215,7 +216,7 @@ export async function flushToPostgres(force = false): Promise<boolean> {
 }
 
 export function postgresSyncLoaded(): boolean {
-  return loaded;
+  return syncState.__ehabPgSyncLoaded === true;
 }
 
 /** Start the debounced write-through flusher (deployed environments). */
@@ -236,8 +237,67 @@ function installDirtyTriggers(): void {
 export function startPostgresSync(): void {
   if (!postgresConfigured()) return;
   try { installDirtyTriggers(); } catch (err) { console.error("dirty triggers failed", err); }
-  const timer = setInterval(() => {
-    flushToPostgres().catch((err) => console.error("postgres flush failed", err));
-  }, 8000);
-  timer.unref?.();
+  // No timer-based persistence: critical mutations flush synchronously
+  // via durableMutation before a success response is returned.
+}
+
+/** Load once per process (serverless-safe; instrumentation alone is not
+ * guaranteed to run in the same lambda that serves an API route). */
+export async function ensurePostgresLoaded(): Promise<void> {
+  if (!postgresConfigured() || postgresSyncLoaded()) return;
+  const g = globalThis as Record<string, unknown>;
+  if (!g.__ehabPgLoadPromise) {
+    g.__ehabPgLoadPromise = loadFromPostgres()
+      .then(() => { try { installDirtyTriggers(); } catch { /* already */ } })
+      .catch((err) => {
+        g.__ehabPgSyncError = err instanceof Error ? err.message : String(err);
+        g.__ehabPgLoadPromise = null;
+        throw err;
+      });
+  }
+  await (g.__ehabPgLoadPromise as Promise<void>);
+}
+
+/** Flush now (call via after() in mutation routes; setInterval is frozen
+ * between serverless invocations and cannot be relied on). */
+export async function flushPostgresNow(): Promise<void> {
+  try { installDirtyTriggers(); } catch { /* already installed */ }
+  await flushToPostgres();
+}
+
+/**
+ * Durable mutation boundary. In deployed environments every critical
+ * write is committed to PostgreSQL before the success response returns.
+ * Persistence failure becomes a 503, never a false success.
+ */
+export async function durableMutation<T extends Response>(fn: () => Promise<T> | T): Promise<Response> {
+  if (!postgresConfigured()) return fn();
+  try {
+    await ensurePostgresLoaded();
+    try { installDirtyTriggers(); } catch { /* already installed */ }
+    const res = await fn();
+    if (res.status < 400) await flushToPostgres();
+    return res;
+  } catch (err) {
+    console.error("durable mutation failed", err);
+    return Response.json(
+      { error: { code: "PERSISTENCE_UNAVAILABLE", message: "تعذر حفظ البيانات بأمان، حاول مرة أخرى" } },
+      { status: 503 },
+    );
+  }
+}
+
+/** Read boundary: ensure this instance has loaded Neon before serving. */
+export async function durableRead<T extends Response>(fn: () => Promise<T> | T): Promise<Response> {
+  if (!postgresConfigured()) return fn();
+  try {
+    await ensurePostgresLoaded();
+  } catch (err) {
+    console.error("postgres load failed", err);
+    return Response.json(
+      { error: { code: "PERSISTENCE_UNAVAILABLE", message: "قاعدة البيانات غير متاحة مؤقتا" } },
+      { status: 503 },
+    );
+  }
+  return fn();
 }

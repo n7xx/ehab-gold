@@ -5,6 +5,7 @@ import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from 
 import { createAtomicHold, createQuoteForLines } from "@/lib/store-service";
 import type { QuoteCalculation } from "@/lib/pricing";
 import { stripSecrets } from "@/lib/security";
+import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 const CreateOrderSchema = z.object({
   quoteId: z.string().optional(),
@@ -31,7 +32,7 @@ const CreateOrderSchema = z.object({
   clearCart: z.boolean().optional(),
 });
 
-export async function GET() {
+async function GET_handler() {
   const owner = await getOwnerToken();
   const user = await getSessionUser();
   if (!owner && !user) return NextResponse.json({ orders: [] });
@@ -49,7 +50,7 @@ export async function GET() {
   return NextResponse.json({ orders: orders.map((o) => stripSecrets(o)) });
 }
 
-export async function POST(req: NextRequest) {
+async function POST_handler(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = CreateOrderSchema.safeParse(body);
   if (!parsed.success) {
@@ -217,4 +218,12 @@ export async function POST(req: NextRequest) {
     res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }
   return res;
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
+}
+
+export async function POST(...args: Parameters<typeof POST_handler>) {
+  return durableMutation(() => POST_handler(...args));
 }

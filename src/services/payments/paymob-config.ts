@@ -46,6 +46,8 @@ function parseIntegrationIds(env: Env): number[] {
     "PAYMOB_INTEGRATION_ID_CARD",
     "PAYMOB_INTEGRATION_ID_WALLET",
     "PAYMOB_INTEGRATION_ID_KIOSK",
+    "PAYMOB_CARD_INTEGRATION_ID",
+    "PAYMOB_WALLET_INTEGRATION_ID",
   ]) {
     if (env[name]) raw.push(env[name] as string);
   }

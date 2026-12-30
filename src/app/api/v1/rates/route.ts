@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getActiveRateSnapshot, getRateHistory, getSetting } from "@/lib/store-service";
 import { refreshGoldPrices } from "@/services/gold/price-refresh";
+import { durableRead } from "@/lib/pg-sync";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
+async function GET_handler(req: NextRequest) {
   try {
     let rate = getActiveRateSnapshot();
     // Self-healing refresh: if the stored rate is demo or stale, pull the
@@ -29,4 +30,8 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     return NextResponse.json({ code: "INTERNAL_ERROR", message: err instanceof Error ? err.message : "Error" }, { status: 500 });
   }
+}
+
+export async function GET(...args: Parameters<typeof GET_handler>) {
+  return durableRead(() => GET_handler(...args));
 }
