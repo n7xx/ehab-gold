@@ -125,7 +125,9 @@ export function getSetting<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(r.value_json) as T;
   } catch {
-    return fallback;
+    // Rows loaded by older sync code could hold a bare text value instead
+    // of JSON text. Treat it as the setting value rather than dropping it.
+    return (typeof fallback === "string" ? r.value_json : fallback) as T;
   }
 }
 

@@ -14,6 +14,7 @@
     "prebuild": "node scripts/generate-brand-assets.mjs && node scripts/generate-font.mjs"
   },
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
     "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "pg": "^8.23.1",

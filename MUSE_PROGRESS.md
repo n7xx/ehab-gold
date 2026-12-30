@@ -195,3 +195,10 @@
 - اختبارات 29/29 وtypecheck وbuild ناجحان، lint بلا أخطاء.
 - T34 تبقى DOING حتى إعادة تحقق متصفح أدمن وبقاء بعد إعادة نشر Production وPreview. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.
 - نشر فجوات T34: GitHub aed74b995fd3935238b27e1a03f416588f5fda2c، Preview READY https://ehab-gold-mml0t2axe-n7xxs-projects.vercel.app، Production READY https://ehab-gold-odg5ddd7z-n7xxs-projects.vercel.app وhttps://ehab-gold.vercel.app/eg/ar بيرد 200. health Neon ok وsyncLoaded=true و40 جدولا وproducts=122 وorders=3. بحث كتالوج حي q=T34 رجع منتج test-t34-synthetic-product-variant-b-2026-12-30-445329 متوفرا، فإصلاح ظهور منتجات الأدمن في البحث مثبت حيا. T34 تبقى DOING حتى إعادة تحقق متصفح أدمن للتحرير والvariants والمخزون والصورة والإعدادات وبقائها بعد إعادة نشر.
+
+## إصلاح Blob والإعلان النصي — 2026-12-30
+- دليل متصفح: تعديل منتج prod_919b7c7 ومصنعية 123 إلى 135، variant C كمية 6، وحدة مخزون كمية 2، بحث TEST T34 رجع منتجين وصفحة منتج بسعر يعكس المصنعية، طلب EG-2026-25904 captured، حجز BK-2026-6560، وإعداد quote_ttl من 300 إلى 301 ثم رجع 300 وبقي. الفشلان: رفع test-t34-product.jpg عبر Blob مرتين، وإعلان announcement_ar/en فاض بعد reload ولا يظهر في المتجر.
+- سبب Blob من سجل Production: `Cannot use public access on a private store` مرتين. الطلب اليدوي كان يرسل هيدر `access` لا تعرفه Blob API فافترضت public على مخزن private. الإصلاح: SDK الرسمي `@vercel/blob` بـ `put(..., { access: "private" })`، ووسيط العرض `/api/v1/images` يستخدم SDK `get` private/public حسب host مع منع أي host خارج Blob.
+- سبب الإعلان: `settings.value_json` في Neon JSONB، وpg يرجع النص كقيمة JS عارية، بينما SQLite يخزن JSON text. التحميل القديم وضع النص بلا اقتباس ففشل `JSON.parse` ورجع fallback فاض، بينما الرقم 301 نجح. الإصلاح: تحويل JSONB عند التحميل يعيد `JSON.stringify` لكل scalar/object، و`getSetting` يتحمل صفوفا قديمة عارية.
+- اختبارات 31/31 تشمل رجوع JSONB النصي وBlob SDK private، وtypecheck وbuild ناجحان، lint بلا أخطاء (تحذيران سابقان).
+- T34 تبقى DOING حتى إعادة تحقق متصفح لرفع الصورة وعرضها وحفظ الإعلان وظهوره وبقائهما بعد إعادة نشر. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.

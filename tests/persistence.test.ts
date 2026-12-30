@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loginIdentifierCandidates, normalizeLoginIdentifier } from "../src/lib/login-identifier";
+import { fromPgValue, toPgValue } from "../src/lib/pg-value";
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -97,4 +98,26 @@ test("T34 admin catalog gaps: CRUD, variants, inventory, settings, blob, storefr
   for (const label of ["تعديل المنتج والمصنعية", "إضافة متغير", "حفظ المخزون", "رفع صورة", "إعدادات الموقع"]) {
     assert.ok(admin.includes(label), label);
   }
+});
+
+test("JSONB text settings survive Neon load as JSON text", () => {
+  // pg returns a JSONB string as a bare JS string. SQLite settings store
+  // JSON text, so loading must re-quote it or announcement_ar/en vanish
+  // after reload while numeric settings appear to work.
+  assert.equal(fromPgValue("إعلان تجريبي", "jsonb"), JSON.stringify("إعلان تجريبي"));
+  assert.equal(fromPgValue(301, "jsonb"), "301");
+  assert.equal(fromPgValue({ ok: true }, "jsonb"), JSON.stringify({ ok: true }));
+  assert.equal(toPgValue(JSON.stringify("إعلان"), "jsonb"), JSON.stringify("إعلان"));
+  const store = readFileSync("src/lib/store-service.ts", "utf8");
+  assert.match(store, /bare text value/);
+});
+
+test("Blob upload uses official SDK private access, not manual access header", () => {
+  const upload = readFileSync("src/app/api/v1/admin/upload/route.ts", "utf8");
+  assert.match(upload, /from "@vercel\/blob"/);
+  assert.match(upload, /access: "private"/);
+  assert.equal(upload.includes("blob.vercel-storage.com/?pathname="), false);
+  const images = readFileSync("src/app/api/v1/images/route.ts", "utf8");
+  assert.match(images, /from "@vercel\/blob"/);
+  assert.match(images, /access: isPrivate \? "private" : "public"/);
 });

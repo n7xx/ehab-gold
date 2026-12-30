@@ -20,6 +20,7 @@
 import { Pool } from "pg";
 import { getDb } from "./db";
 import { ensurePostgresMigrated, postgresConfigured } from "./postgres";
+import { fromPgValue, toPgValue } from "./pg-value";
 
 let pool: Pool | null = null;
 let flushing: Promise<void> | null = null;
@@ -66,23 +67,6 @@ function sqliteTables(): string[] {
 function pkColumns(table: string): string[] {
   const info = getDb().prepare(`PRAGMA table_info(${table})`).all() as { name: string; pk: number }[];
   return info.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name);
-}
-
-function toPg(value: unknown, type: string): unknown {
-  if (value === null || value === undefined) return null;
-  if (type === "boolean") return value === 1 || value === true || value === "1";
-  if (type === "jsonb" || type === "json") {
-    return typeof value === "string" ? value : JSON.stringify(value);
-  }
-  return value;
-}
-
-function fromPg(value: unknown): unknown {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "boolean") return value ? 1 : 0;
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "object") return JSON.stringify(value);
-  return value;
 }
 
 /** Row-level change tracking: triggers record exactly which rows changed. */
@@ -163,7 +147,7 @@ async function loadTables(
       );
       for (const row of res.rows) {
         const values = shared.map((c) => {
-          const v = fromPg(row[c]);
+          const v = fromPgValue(row[c], meta.find((m) => m.column === c)?.type);
           return (v === null && c.endsWith("_at") ? new Date().toISOString() : v) as never;
         });
         for (const c of missing) {
@@ -295,7 +279,7 @@ export async function flushToPostgres(force = false): Promise<boolean> {
             const values: unknown[] = [];
             const tuples = chunk.map((row, r) => {
               const ph = shared.map((m, c) => {
-                values.push(toPg(row[m.column], m.type));
+                values.push(toPgValue(row[m.column], m.type));
                 return `$${r * shared.length + c + 1}`;
               });
               return `(${ph.join(",")})`;
