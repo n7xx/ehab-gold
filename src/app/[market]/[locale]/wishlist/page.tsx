@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Image from "next/image";
+import { ProductImage as Image } from "@/components/ProductImage";
 import Link from "next/link";
 import { Heart, Trash2 } from "lucide-react";
 import { formatMoney, type Locale, type MarketCode } from "@/lib/format";

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import { ProductImage as Image } from "./ProductImage";
 import Link from "next/link";
 import { X, Trash2, Undo2, ShoppingBag } from "lucide-react";
 import { formatMoney } from "@/lib/format";

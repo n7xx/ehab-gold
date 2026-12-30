@@ -203,3 +203,10 @@
 - اختبارات 31/31 تشمل رجوع JSONB النصي وBlob SDK private، وtypecheck وbuild ناجحان، lint بلا أخطاء (تحذيران سابقان).
 - T34 تبقى DOING حتى إعادة تحقق متصفح لرفع الصورة وعرضها وحفظ الإعلان وظهوره وبقائهما بعد إعادة نشر. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.
 - نشر إصلاح Blob والإعلان: GitHub a81ae02d6fb1d7c9b0759195c3b6d2c633e407cb، Production READY https://ehab-gold-ibk0xwjui-n7xxs-projects.vercel.app وhttps://ehab-gold.vercel.app/eg/ar بيرد 200، Preview READY https://ehab-gold-2vtwm3sjf-n7xxs-projects.vercel.app (302 لغير المسجل). health Neon ok وsyncLoaded=true و40 جدولا وproducts=122 وusers=10 وorders=3 وprobe ناجحة. إعادة تحقق المتصفح لرفع الصورة وعرضها وحفظ الإعلان وظهوره ما زالت مطلوبة قبل قفل T34.
+
+## إصلاح عرض صورة Blob في المتجر — 2026-12-30
+- دليل متصفح: رفع test-t34-product.jpg لمنتج prod_919b7c7 نجح وبقي بعد reload وظهر thumbnail أدمن، وإعلان TEST T34 بقي وظهر شريط متجر، لكن صورة صفحة المنتج والبحث انكسرت لأن Next image optimizer لا يجلب وسيط Blob الخاص `/api/v1/images?...` بسياقه.
+- الإصلاح الآمن: مكوّن `ProductImage` يمرر `unoptimized` فقط لمصادر وسيط Blob، وباقي صور الكتالوج المحلية تفضل محسنة. الوسيط نفسه ما زال يقصر الأهداف على مضيفات Vercel Blob ويبقي التوكن خادميا، ولا فتح لمضيف خارجي.
+- تحقق حي قبل النشر: وسيط الصورة الحالية رد 200 وContent-Type image/jpeg وJPEG 800x1000 بحجم 25,941 بايت.
+- اختبارات 32/32 تشمل رجوع تجاوز optimizer لصور وسيط Blob فقط، وlint بلا أخطاء (تحذيران سابقان)، وtypecheck وbuild ناجحان.
+- T34 تبقى DOING حتى نشر الإصلاح وإعادة تحقق متصفح لصفحة المنتج والبحث وبقاء الصورة بعد إعادة نشر. الأعداد: VERIFIED 44، DOING 1 (T34)، BLOCKED 0، المجموع 45.

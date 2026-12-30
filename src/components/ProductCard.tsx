@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { ProductImage as Image } from "./ProductImage";
 import { CheckCircle2, Clock, Truck, AlertCircle } from "lucide-react";
 import { ProductCardFloatActions, ProductCardQuickView } from "./ProductCardActions";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";

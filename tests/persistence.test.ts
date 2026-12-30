@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loginIdentifierCandidates, normalizeLoginIdentifier } from "../src/lib/login-identifier";
 import { fromPgValue, toPgValue } from "../src/lib/pg-value";
+import { isBlobProxyImage } from "../src/lib/image-url";
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -120,4 +121,20 @@ test("Blob upload uses official SDK private access, not manual access header", (
   const images = readFileSync("src/app/api/v1/images/route.ts", "utf8");
   assert.match(images, /from "@vercel\/blob"/);
   assert.match(images, /access: isPrivate \? "private" : "public"/);
+});
+
+test("Blob proxy product images bypass Next optimizer", () => {
+  assert.equal(isBlobProxyImage("/api/v1/images?u=https%3A%2F%2Fx.private.blob.vercel-storage.com%2Fa.jpg"), true);
+  assert.equal(isBlobProxyImage("/images/ring-solitaire.jpg"), false);
+  assert.equal(isBlobProxyImage("https://example.com/a.jpg"), false);
+  const wrapper = readFileSync("src/components/ProductImage.tsx", "utf8");
+  assert.match(wrapper, /unoptimized=\{props\.unoptimized \?\? isBlobProxyImage\(props\.src\)\}/);
+  for (const f of [
+    "src/components/ProductCard.tsx",
+    "src/components/ProductDetailClient.tsx",
+    "src/components/QuickView.tsx",
+    "src/components/CartDrawer.tsx",
+  ]) {
+    assert.match(readFileSync(f, "utf8"), /ProductImage as Image/, f);
+  }
 });

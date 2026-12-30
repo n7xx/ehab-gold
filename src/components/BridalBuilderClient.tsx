@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Image from "next/image";
+import { ProductImage as Image } from "./ProductImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {

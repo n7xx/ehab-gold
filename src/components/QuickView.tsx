@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import Image from "next/image";
+import { ProductImage as Image } from "./ProductImage";
 import { useRouter } from "next/navigation";
 import { X, Heart, ShoppingBag, ArrowLeft, ArrowRight } from "lucide-react";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";

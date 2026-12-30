@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { ProductImage } from "@/components/ProductImage";
 import {
   ArrowLeft,
   ArrowRight,
@@ -195,7 +196,7 @@ export default async function HomePage({
             {jewelryCats.map((cat) => (
               <Link href={`${base}/jewelry/${cat.slug}`} key={cat.slug} className="category-card">
                 <div className="category-card-media">
-                  <Image src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
+                  <ProductImage src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
                 </div>
                 <div className="category-card-title">
                   <span>{isAr ? cat.name_ar : cat.name_en}</span>
