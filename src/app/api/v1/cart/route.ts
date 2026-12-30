@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, newId, nowIso, toPlain, toPlainList } from "@/lib/db";
-import { generateOwnerToken, getOwnerToken, OWNER_COOKIE } from "@/lib/auth";
+import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
 import { createQuoteForLines, getProductDetail } from "@/lib/store-service";
 import { durableMutation, durableRead } from "@/lib/pg-sync";
 
 async function ensureOwner() {
+  const user = await getSessionUser().catch(() => null);
+  if (user) return { owner: `user:${user.id}`, isNew: false };
   let owner = await getOwnerToken();
   let isNew = false;
   if (!owner) {
