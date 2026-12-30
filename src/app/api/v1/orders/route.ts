@@ -5,7 +5,11 @@ import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from 
 import { createAtomicHold, createQuoteForLines } from "@/lib/store-service";
 import type { QuoteCalculation } from "@/lib/pricing";
 import { stripSecrets } from "@/lib/security";
-import { durableMutation, durableRead } from "@/lib/pg-sync";
+import { durableMutation, durableRead, flushPostgresNow } from "@/lib/pg-sync";
+import { appBaseUrl } from "@/lib/email/smtp-config";
+import { deliverEmail, enqueueEmail } from "@/lib/email/outbox";
+import { normalizeEmailLocale } from "@/lib/email/templates";
+import { formatMoney } from "@/lib/format";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 const CreateOrderSchema = z.object({
@@ -33,6 +37,7 @@ const CreateOrderSchema = z.object({
   giftMessage: z.string().max(240).optional(),
   acceptedTerms: z.boolean(),
   clearCart: z.boolean().optional(),
+  locale: z.enum(["ar", "en"]).optional(),
 });
 
 async function GET_handler() {
@@ -215,6 +220,32 @@ async function POST_handler(req: NextRequest) {
       }
     }
   });
+
+  // Transactional email (best effort, deduped per order): the order is
+  // already committed above; mail status is recorded in email_outbox.
+  const emailTo = parsed.data.contactEmail || user?.email || "";
+  if (emailTo) {
+    const locale = normalizeEmailLocale(parsed.data.locale ?? user?.locale);
+    const queued = enqueueEmail({
+      to: emailTo,
+      template: "order_confirmation",
+      locale,
+      userId: user?.id ?? null,
+      dedupeKey: `order:${orderId}`,
+      data: {
+        fullName: parsed.data.contactName,
+        orderNumber,
+        totalFormatted: formatMoney(quoteCalc.payableMinor, locale),
+        remainingFormatted:
+          quoteCalc.remainingDueMinor > 0
+            ? formatMoney(quoteCalc.remainingDueMinor, locale)
+            : undefined,
+        accountUrl: `${appBaseUrl()}/eg/${locale}/account`,
+      },
+    });
+    await flushPostgresNow().catch(() => undefined);
+    if (queued) await deliverEmail(queued.id);
+  }
 
   const responseBody = {
     ok: true,

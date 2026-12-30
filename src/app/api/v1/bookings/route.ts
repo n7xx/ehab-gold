@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createBookingAtomic } from "@/lib/store-service";
-import { getDb, toPlainList } from "@/lib/db";
+import { getDb, toPlain, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
 import { stripSecrets } from "@/lib/security";
-import { durableMutation, durableRead } from "@/lib/pg-sync";
+import { durableMutation, durableRead, flushPostgresNow } from "@/lib/pg-sync";
+import { appBaseUrl } from "@/lib/email/smtp-config";
+import { deliverEmail, enqueueEmail } from "@/lib/email/outbox";
+import { normalizeEmailLocale } from "@/lib/email/templates";
 
 const BookingSchema = z.object({
   branchId: z.string().default("seyouf"),
@@ -15,6 +18,8 @@ const BookingSchema = z.object({
   contactPhone: z.string().min(8).max(24),
   attendees: z.number().int().min(1).max(8).default(1),
   notes: z.string().max(400).optional(),
+  contactEmail: z.string().email().optional().or(z.literal("")),
+  locale: z.enum(["ar", "en"]).optional(),
   items: z.array(z.object({ productId: z.string(), variantId: z.string().optional(), unitId: z.string().optional(), titleAr: z.string().optional() })).optional(),
 });
 
@@ -50,13 +55,44 @@ async function POST_handler(req: NextRequest) {
     setCookie = true;
   }
   const user = await getSessionUser();
+  const { contactEmail, locale: bodyLocale, ...bookingData } = parsed.data;
   const resData = createBookingAtomic({
     ownerToken: owner,
     userId: user?.id ?? null,
-    ...parsed.data,
+    ...bookingData,
   });
   if (!resData.ok) {
     return NextResponse.json(resData, { status: 409 });
+  }
+  // Transactional email (best effort, deduped per booking).
+  const emailTo = contactEmail || user?.email || "";
+  if (emailTo) {
+    const locale = normalizeEmailLocale(bodyLocale ?? user?.locale);
+    const branch = toPlain<{ name_ar: string; name_en: string }>(
+      getDb()
+        .prepare(
+          `SELECT br.name_ar, br.name_en FROM bookings b
+           JOIN branches br ON br.id = b.branch_id WHERE b.id = ?`,
+        )
+        .get(resData.id),
+    );
+    const queued = enqueueEmail({
+      to: emailTo,
+      template: "booking_confirmation",
+      locale,
+      userId: user?.id ?? null,
+      dedupeKey: `booking:${resData.id}`,
+      data: {
+        fullName: parsed.data.contactName,
+        bookingNumber: resData.bookingNumber,
+        slotDate: parsed.data.slotDate,
+        slotTime: parsed.data.slotTime,
+        branchName: branch ? (locale === "ar" ? branch.name_ar : branch.name_en) : undefined,
+        accountUrl: `${appBaseUrl()}/eg/${locale}/account`,
+      },
+    });
+    await flushPostgresNow().catch(() => undefined);
+    if (queued) await deliverEmail(queued.id);
   }
   const res = NextResponse.json(resData, { status: 201 });
   if (setCookie) {

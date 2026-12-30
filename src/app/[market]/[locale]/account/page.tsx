@@ -27,6 +27,14 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
   const [authErr, setAuthErr] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [showReset, setShowReset] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetMsg, setResetMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [tab, setTab] = useState<Tab>("orders");
   const [removedAlert, setRemovedAlert] = useState<{ alert: BudgetAlert; index: number } | null>(null);
@@ -38,6 +46,13 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
   const base = `/${mCode}/${locale}`;
 
   useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("reset_token");
+    if (token) {
+      // Syncing from the emailed link (external system) into state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setResetToken(token);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     params.then((p) => {
       setMCode("eg"); // Egypt only
       setLocale(p.locale === "en" ? "en" : "ar");
@@ -78,7 +93,7 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
       const res = await fetch(authMode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(authMode === "register" ? { email, password, fullName } : { email, password }),
+        body: JSON.stringify(authMode === "register" ? { email, password, fullName, phone, locale } : { email, password }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -92,6 +107,76 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
       setAuthErr(t("الاتصال اتقطع قبل تأكيد الدخول. جرّب تاني لما الاتصال يرجع.", "The connection dropped before sign-in was confirmed. Retry when it returns."));
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+
+  const forgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forgotBusy) return;
+    setForgotBusy(true);
+    setForgotMsg(null);
+    try {
+      const res = await fetch("/api/v1/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, locale, market: mCode }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setForgotMsg(isAr ? j.messageAr || "تعذر تنفيذ الطلب دلوقتي. حاول تاني بعد شوية." : j.messageEn || "We could not process that right now. Try again shortly.");
+      } else if (j.emailConfigured === false) {
+        // Honest state: no SMTP configured yet, so no link was sent.
+        setForgotMsg(t(
+          "استعادة كلمة المرور بالبريد مش مفعّلة لسه، فما اتبعتش أي رابط. تقدر تكمل كضيف من نفس المتصفح، أو تتواصل مع فرع السيوف برقم طلبك للمساعدة. ما تبعتش كلمة مرورك لأي حد.",
+          "Email password recovery is not enabled yet, so no link was sent. You can continue as a guest on this browser, or contact El-Seyouf with your order number. Never share your password with anyone."
+        ));
+      } else {
+        setForgotMsg(t(
+          "لو البريد ده مسجل عندنا، هيوصلك رابط إعادة تعيين صالح لمدة ساعة ويُستخدم مرة واحدة. راجع البريد الوارد والمزعج.",
+          "If that email is registered, a one-time reset link valid for one hour is on its way. Check your inbox and spam folder."
+        ));
+      }
+    } catch {
+      setForgotMsg(t("الاتصال اتقطع قبل تأكيد الطلب. جرّب تاني لما الاتصال يرجع.", "The connection dropped before the request was confirmed. Retry when it returns."));
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  const resetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetBusy || !resetToken) return;
+    if (newPassword.length < 10) {
+      setResetMsg({ ok: false, text: t("كلمة المرور لازم تكون 10 أحرف على الأقل.", "Password must be at least 10 characters.") });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setResetMsg({ ok: false, text: t("كلمتا المرور مش متطابقتين.", "The two passwords do not match.") });
+      return;
+    }
+    setResetBusy(true);
+    setResetMsg(null);
+    try {
+      const res = await fetch("/api/v1/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: resetToken, password: newPassword }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setResetMsg({ ok: false, text: isAr ? j.messageAr || "رابط إعادة التعيين غير صالح أو انتهت صلاحيته." : j.messageEn || "This reset link is invalid or has expired." });
+      } else {
+        setResetToken(null);
+        setNewPassword("");
+        setConfirmPassword("");
+        setAuthMode("login");
+        setResetMsg({ ok: true, text: isAr ? j.messageAr : j.messageEn });
+      }
+    } catch {
+      setResetMsg({ ok: false, text: t("الاتصال اتقطع قبل تأكيد التغيير. جرّب تاني لما الاتصال يرجع.", "The connection dropped before the change was confirmed. Retry when it returns.") });
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -174,7 +259,43 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
         </div>
       )}
 
-      {!user && !loading && (
+      {resetMsg && !resetToken && (
+        <div className={`callout mb-4 ${resetMsg.ok ? "" : "callout-error"}`} role="status">{resetMsg.text}</div>
+      )}
+
+      {resetToken && (
+        <div className="panel mb-6 premium-form" style={{ maxWidth: 460 }}>
+          <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem" }}>
+            <User size={18} aria-hidden="true" /> {t("تعيين كلمة مرور جديدة", "Set a new password")}
+          </h2>
+          <p className="text-sm text-muted mb-3">
+            {t(
+              "الرابط ده يُستخدم مرة واحدة. بعد التعيين هيتم تسجيل خروج كل الجلسات السابقة.",
+              "This link works once. After resetting, all previous sessions are signed out."
+            )}
+          </p>
+          {resetMsg && !resetMsg.ok && <div className="callout callout-error text-sm mb-3" role="alert">{resetMsg.text}</div>}
+          <form onSubmit={resetPassword} className="flex-col gap-3" aria-busy={resetBusy}>
+            <div className="field">
+              <label className="field-label" htmlFor="reset-new-password">{t("كلمة المرور الجديدة *", "New password *")}</label>
+              <input id="reset-new-password" className="input" dir="ltr" type="password" autoComplete="new-password" required minLength={10} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} aria-describedby="reset-password-hint" />
+              <span id="reset-password-hint" className="text-xs text-muted">{t("10 أحرف على الأقل.", "At least 10 characters.")}</span>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="reset-confirm-password">{t("تأكيد كلمة المرور *", "Confirm password *")}</label>
+              <input id="reset-confirm-password" className="input" dir="ltr" type="password" autoComplete="new-password" required minLength={10} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+            </div>
+            <button type="submit" className="btn btn-dark" disabled={resetBusy} aria-busy={resetBusy}>
+              {resetBusy ? t("جار التعيين…", "Resetting…") : t("تعيين كلمة المرور", "Set password")}
+            </button>
+            <button type="button" className="btn-link text-sm" onClick={() => { setResetToken(null); setResetMsg(null); }}>
+              {t("إلغاء والعودة لتسجيل الدخول", "Cancel and back to sign in")}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {!user && !loading && !resetToken && (
         <div className="panel mb-6 premium-form" style={{ maxWidth: 460 }}>
           <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem" }}>
             <User size={18} aria-hidden="true" /> {authMode === "register" ? t("إنشاء حساب جديد", "Create account") : t("تسجيل الدخول (اختياري لعرض طلبات الضيف)", "Sign In (optional for guest orders)")}
@@ -189,6 +310,12 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
               <div className="field">
                 <label className="field-label" htmlFor="account-name">{t("الاسم الكامل *", "Full name *")}</label>
                 <input id="account-name" className="input" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              </div>
+            )}
+            {authMode === "register" && (
+              <div className="field">
+                <label className="field-label" htmlFor="account-phone">{t("رقم الهاتف *", "Phone *")}</label>
+                <input id="account-phone" className="input" dir="ltr" type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" />
               </div>
             )}
             <div className="field">
@@ -210,13 +337,26 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
                 {t("نسيت كلمة المرور؟", "Forgot your password?")}
               </button>
               {showReset && (
-                <div className="panel-ivory text-sm mt-2" role="status">
-                  {t(
-                    "استعادة كلمة المرور بالبريد مش مفعّلة في نسخة العرض دي، فمش هنبعتلك رابط وهمي. تقدر تكمل كضيف من نفس المتصفح، أو تتواصل مع فرع السيوف برقم طلبك للمساعدة. ما تبعتش كلمة مرورك لأي حد.",
-                    "Email password recovery is not enabled in this demo, so we will not pretend to send a link. You can continue as a guest on this browser, or contact El-Seyouf with your order number. Never share your password with anyone."
-                  )}{" "}
-                  <Link href={`${base}/contact`} className="btn-link">{t("تواصل مع الفرع", "Contact the branch")}</Link>
-                </div>
+                <form onSubmit={forgotPassword} className="panel-ivory text-sm mt-2 flex-col gap-3" aria-busy={forgotBusy}>
+                  <p className="text-sm">
+                    {t(
+                      "اكتب بريدك المسجل وهنبعتلك رابط إعادة تعيين صالح لمدة ساعة ويُستخدم مرة واحدة.",
+                      "Enter your registered email and we will send a one-time reset link valid for one hour."
+                    )}
+                  </p>
+                  <div className="field">
+                    <label className="field-label" htmlFor="forgot-email">{t("البريد الإلكتروني *", "Email *")}</label>
+                    <input id="forgot-email" className="input" dir="ltr" type="email" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+                  </div>
+                  <button type="submit" className="btn btn-dark btn-sm" disabled={forgotBusy} aria-busy={forgotBusy}>
+                    {forgotBusy ? t("جار الإرسال…", "Sending…") : t("ابعت رابط إعادة التعيين", "Send reset link")}
+                  </button>
+                  {forgotMsg && <div className="callout text-sm" role="status">{forgotMsg}</div>}
+                  <p className="text-xs text-muted">
+                    {t("ما تبعتش كلمة مرورك لأي حد. ", "Never share your password with anyone. ")}
+                    <Link href={`${base}/contact`} className="btn-link">{t("تواصل مع الفرع", "Contact the branch")}</Link>
+                  </p>
+                </form>
               )}
             </div>
           )}

@@ -559,6 +559,32 @@ export function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      token_hash TEXT UNIQUE NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS email_outbox (
+      id TEXT PRIMARY KEY,
+      dedupe_key TEXT UNIQUE,
+      user_id TEXT,
+      recipient TEXT NOT NULL,
+      template TEXT NOT NULL,
+      locale TEXT NOT NULL DEFAULT 'ar',
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      provider_message_id TEXT,
+      sent_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS audit_log (
       id TEXT PRIMARY KEY,
       actor_id TEXT,
@@ -603,6 +629,8 @@ export function initSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_bookings_slot ON bookings(branch_id, slot_date, slot_time, status);
     CREATE INDEX IF NOT EXISTS idx_orders_owner ON orders(owner_token);
     CREATE INDEX IF NOT EXISTS idx_rates_active ON rate_snapshots(is_active, recorded_at);
+    CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_email_outbox_status ON email_outbox(status, created_at);
   `);
 }
 

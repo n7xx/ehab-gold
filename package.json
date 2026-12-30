@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test --test-concurrency=1 tests/acceptance.test.ts tests/paymob.test.ts tests/persistence.test.ts tests/analytics.test.ts tests/deep-ux-a.test.ts tests/ux-track-c.test.ts tests/deep-ux-remaining.test.ts",
+    "test": "tsx --test --test-concurrency=1 tests/acceptance.test.ts tests/paymob.test.ts tests/persistence.test.ts tests/analytics.test.ts tests/deep-ux-a.test.ts tests/ux-track-c.test.ts tests/deep-ux-remaining.test.ts tests/email-password-reset.test.ts",
     "seed": "tsx src/lib/seed.ts",
     "bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
     "prebuild": "node scripts/generate-brand-assets.mjs && node scripts/generate-font.mjs"

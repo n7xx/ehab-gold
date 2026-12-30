@@ -467,7 +467,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                         <option value="الإسكندرية">{isAr ? "الإسكندرية (مغطاة)" : "Alexandria (Covered)"}</option>
                         <option value="القاهرة">{isAr ? "القاهرة (مغطاة)" : "Cairo (Covered)"}</option>
                         <option value="الجيزة">{isAr ? "الجيزة (مغطاة)" : "Giza (Covered)"}</option>
-                        <option value="أسوان">{isAr ? "أسوان (غير مغطاة — لاختبار المنع)" : "Aswan (Uncovered Test)"}</option>
+                        <option value="أسوان">{isAr ? "أسوان (التوصيل غير متاح حاليًا)" : "Aswan (delivery currently unavailable)"}</option>
                       </select>
                     </div>
                     <div className="field">
@@ -621,7 +621,6 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   <label className="field-label">{isAr ? "اختر نتيجة الدفع في نسخة العرض:" : "Choose the demonstration payment outcome:"}</label>
                   <select className="select" value={simOutcome} onChange={(e) => setSimOutcome(e.target.value as typeof simOutcome)}>
                     <option value="success">{isAr ? "نجاح الدفع وإصدار الفاتورة" : "Payment Captured & Invoice Issued"}</option>
-                    <option value="duplicate_webhook">{isAr ? "نجاح + إشعار ويب هوك مكرر (اختبار عدم التكرار)" : "Success + Duplicate Webhook Replay Test"}</option>
                     <option value="pending">{isAr ? "معلق (انتظار تأكيد البنك — لا تدفع مرتين)" : "Pending Bank Verification"}</option>
                     <option value="fail">{isAr ? "فشل العملية (رفض)" : "Payment Failed / Declined"}</option>
                     <option value="cancel">{isAr ? "إلغاء من العميل" : "Cancelled by User"}</option>

@@ -1,5 +1,10 @@
 import { Pool } from "pg";
-import { POSTGRES_SCHEMA_SQL } from "./postgres-schema";
+import { POSTGRES_SCHEMA_SQL, POSTGRES_SCHEMA_002_SQL } from "./postgres-schema";
+
+const MIGRATIONS: Array<{ id: string; sql: string }> = [
+  { id: "001_init", sql: POSTGRES_SCHEMA_SQL },
+  { id: "002_email_password_reset", sql: POSTGRES_SCHEMA_002_SQL },
+];
 
 let pool: Pool | null = null;
 let migrated: Promise<void> | null = null;
@@ -31,25 +36,32 @@ export async function ensurePostgresMigrated(): Promise<void> {
       try {
         // Fast path without the advisory lock: a frozen instance can hold
         // the session lock idle and block every cold start behind it.
-        const already = await client
-          .query("SELECT 1 FROM schema_migrations WHERE id = '001_init'")
-          .then((r) => (r.rowCount ?? 0) > 0)
-          .catch(() => false);
-        if (already) return;
+        const applied = await client
+          .query("SELECT id FROM schema_migrations")
+          .then((r) => new Set(r.rows.map((row: { id: string }) => row.id)))
+          .catch(() => new Set<string>());
+        if (MIGRATIONS.every((m) => applied.has(m.id))) return;
         await client.query("SET lock_timeout = '10s'");
         await client.query("SELECT pg_advisory_lock(7282026)");
         await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
           id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-        const done = await client.query("SELECT 1 FROM schema_migrations WHERE id = '001_init'");
-        if (done.rowCount === 0) {
-          await client.query("BEGIN");
-          try {
-            await client.query(POSTGRES_SCHEMA_SQL);
-            await client.query("INSERT INTO schema_migrations (id) VALUES ('001_init')");
-            await client.query("COMMIT");
-          } catch (error) {
-            await client.query("ROLLBACK");
-            throw error;
+        for (const migration of MIGRATIONS) {
+          const done = await client.query(
+            "SELECT 1 FROM schema_migrations WHERE id = $1",
+            [migration.id],
+          );
+          if (done.rowCount === 0) {
+            await client.query("BEGIN");
+            try {
+              await client.query(migration.sql);
+              await client.query("INSERT INTO schema_migrations (id) VALUES ($1)", [
+                migration.id,
+              ]);
+              await client.query("COMMIT");
+            } catch (error) {
+              await client.query("ROLLBACK");
+              throw error;
+            }
           }
         }
       } finally {
