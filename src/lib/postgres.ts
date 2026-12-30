@@ -29,6 +29,13 @@ export async function ensurePostgresMigrated(): Promise<void> {
     migrated = (async () => {
       const client = await getPool().connect();
       try {
+        // Fast path without the advisory lock: a frozen instance can hold
+        // the session lock idle and block every cold start behind it.
+        const already = await client
+          .query("SELECT 1 FROM schema_migrations WHERE id = '001_init'")
+          .then((r) => (r.rowCount ?? 0) > 0)
+          .catch(() => false);
+        if (already) return;
         await client.query("SET lock_timeout = '10s'");
         await client.query("SELECT pg_advisory_lock(7282026)");
         await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
