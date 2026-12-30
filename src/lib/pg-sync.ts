@@ -498,7 +498,17 @@ export const CATALOG_REFRESH_TABLES = [
  * immediately instead of waiting for a redeploy. Serialized with durable
  * boundaries so it never replaces tables under an in-flight mutation.
  */
+let lastCatalogRefreshAt = 0;
 export async function refreshCatalogTables(): Promise<void> {
+  // Sequential renders on a warm instance need not reload Neon every time.
+  if (Date.now() - lastCatalogRefreshAt < 15_000) {
+    try {
+      const { getFreshRateSnapshot } = await import("@/services/gold/price-refresh");
+      await getFreshRateSnapshot();
+    } catch { /* rate path logs its own errors */ }
+    return;
+  }
+  lastCatalogRefreshAt = Date.now();
   await serialized(async () => {
     if (postgresConfigured()) {
       try {

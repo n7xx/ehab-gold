@@ -48,8 +48,11 @@ function karat(s: GoldPriceSnapshot, k: number) {
 }
 
 /** Neon first: load once, then reload rate/settings so no decision uses a stale copy. */
+let lastRateTableRefreshAt = 0;
 async function refreshRateTablesFromNeon(): Promise<void> {
   await ensurePostgresLoaded();
+  if (Date.now() - lastRateTableRefreshAt < 20_000) return;
+  lastRateTableRefreshAt = Date.now();
   await refreshTablesFromPostgres(RATE_REFRESH_TABLES);
 }
 
