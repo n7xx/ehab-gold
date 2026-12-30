@@ -3,6 +3,7 @@ import { getDb, toPlain, toPlainList } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { stripSecrets } from "@/lib/security";
 import { durableRead } from "@/lib/pg-sync";
+import { cleanPublicBranchAddress } from "@/lib/presentation";
 
 async function GET_handler(
   req: NextRequest,
@@ -45,6 +46,8 @@ async function GET_handler(
     db.prepare("SELECT id, provider, amount_minor, currency, status, provider_reference, failure_reason, created_at FROM payment_attempts WHERE order_id = ? ORDER BY created_at DESC").all(String(order.id))
   );
 
+  order.branch_address_ar = cleanPublicBranchAddress(String(order.branch_address_ar ?? ""), "ar");
+  order.branch_address_en = cleanPublicBranchAddress(String(order.branch_address_en ?? ""), "en");
   return NextResponse.json({ order: stripSecrets(order), lines, paymentAttempts: attempts });
 }
 

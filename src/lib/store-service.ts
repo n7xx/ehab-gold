@@ -22,7 +22,7 @@ import {
   rateQuoteGate,
   type GoldPriceSourceMeta,
 } from "./gold-rate";
-import { isInternalTestProduct } from "./presentation";
+import { cleanPublicBranchAddress, isInternalTestProduct } from "./presentation";
 
 export interface RateSnapshot {
   id: string;
@@ -299,7 +299,11 @@ export function getPublicBranches() {
     slot_capacity: number;
     maps_url: string | null;
     is_public: number;
-  }>(db.prepare("SELECT * FROM branches WHERE is_public = 1 ORDER BY id ASC").all());
+  }>(db.prepare("SELECT * FROM branches WHERE is_public = 1 ORDER BY id ASC").all()).map((branch) => ({
+    ...branch,
+    address_ar: cleanPublicBranchAddress(branch.address_ar, "ar"),
+    address_en: cleanPublicBranchAddress(branch.address_en, "en"),
+  }));
 }
 
 function buildPricingInputFromRows(

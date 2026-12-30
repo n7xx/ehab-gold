@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { IBM_Plex_Sans_Arabic, Cormorant_Garamond, Inter } from "next/font/google";
 import "./azahar-font.css";
 import "./globals.css";
@@ -113,11 +114,12 @@ const organizationJsonLd = {
   areaServed: { "@type": "Country", name: "Egypt" },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = (await headers()).get("x-ehab-locale") === "en" ? "en" : "ar";
   return (
     <html
-      lang="ar"
-      dir="rtl"
+      lang={locale}
+      dir={locale === "en" ? "ltr" : "rtl"}
       className={`${ibmPlexArabic.variable} ${cormorant.variable} ${inter.variable}`}
       suppressHydrationWarning
     >

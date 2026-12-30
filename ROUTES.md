@@ -3,7 +3,7 @@
 - Repo: `~/workspace/reviews/ehab-gold` — no repo file modified. Static reading only, no live HTTP test, no build/run.
 - Date of inventory: 2026-12-29.
 - **Counts: 36 `page.tsx` (34 under `[market]/[locale]`, 1 root, 1 admin) + 28 `route.ts` API routes** (27 under `/api/v1`, 1 cron) + 2 layouts + `sitemap.ts` + `robots.ts` + `manifest.ts`. **No middleware** (`middleware.ts` absent at root and in `src/`). No custom `not-found.tsx`/`error.tsx`/`loading.tsx` seen in `src/app`.
-- Routing model: `/[market]/[locale]/...`, markets `eg|sa` (sa = preview, shipping disabled per SiteShell), locales `ar|en`; layout `src/app/[market]/[locale]/layout.tsx` calls `notFound()` for any other market/locale and wraps pages in `StoreProvider` + `SiteShell`. Root layout `src/app/layout.tsx` is hard-coded `lang="ar" dir="rtl"` (SiteShell flips dir/lang client-side on navigation).
+- Routing model: `/[market]/[locale]/...`, markets `eg|sa` (sa = preview, shipping disabled per SiteShell), locales `ar|en`; layout `src/app/[market]/[locale]/layout.tsx` calls `notFound()` for any other market/locale and wraps pages in `StoreProvider` + `SiteShell`. Root layout reads the proxy `x-ehab-locale` request header and server-renders `lang="ar" dir="rtl"` or `lang="en" dir="ltr"` before hydration.
 - Test URLs below use `eg/ar` as requested; swap `ar`→`en` for English, `eg`→`sa` for the preview market.
 - Status legend: OK = route exists with an inbound entry point; REDIRECT; WEAK = only footer/mega-menu/sitemap entry; ORPHAN-ish = reachable only via generated/direct link; RISK = broken/soft-404/i18n/privacy concern found by reading code.
 

@@ -60,6 +60,15 @@ const COPY: Record<
   },
 };
 
+const COPY_EN: Record<PaymentUiStatus, { title: string; body: string; tone: string; bg: string }> = {
+  processing: { title: "Confirming your payment", body: "We received your return from the payment page and are still waiting for Paymob's official server confirmation. Returning from checkout alone is not proof of success, so please do not pay again.", tone: "var(--amber)", bg: "var(--amber-bg)" },
+  success: { title: "Payment confirmed", body: "Paymob's official confirmation reached us and your order has been updated. Thank you for trusting EHAB GOLD.", tone: "var(--emerald)", bg: "var(--emerald-bg)" },
+  failed: { title: "Payment not completed", body: "The payment was declined or did not finish, and no amount was charged. You can try again or contact the branch to complete your order.", tone: "var(--burgundy)", bg: "var(--burgundy-bg)" },
+  pending: { title: "Payment under review", body: "The payment is still being confirmed by the gateway. We will update your order as soon as official confirmation arrives; please do not pay again before the result appears.", tone: "var(--amber)", bg: "var(--amber-bg)" },
+  cancelled: { title: "Payment cancelled", body: "You cancelled before completing payment, and no amount was charged. Your order is still saved and you can complete payment at any time.", tone: "var(--ink-secondary)", bg: "var(--ivory-deep)" },
+  expired: { title: "Payment link expired", body: "This payment link is no longer valid. Start a new payment attempt from your order page to receive a fresh link.", tone: "var(--burgundy)", bg: "var(--burgundy-bg)" },
+};
+
 function StatusIcon({ status, color }: { status: PaymentUiStatus; color: string }) {
   const props = { size: 44, color, strokeWidth: 1.6 } as const;
   switch (status) {
@@ -143,13 +152,14 @@ export default async function PaymentStatusPage({
     effective = "processing";
   }
 
-  const copy = COPY[effective];
+  const isAr = locale !== "en";
+  const copy = isAr ? COPY[effective] : COPY_EN[effective];
   const polling = effective === "processing" || effective === "pending";
 
   return (
     <main
-      dir="rtl"
-      lang="ar"
+      dir={isAr ? "rtl" : "ltr"}
+      lang={isAr ? "ar" : "en"}
       style={{
         minHeight: "70vh",
         display: "flex",
@@ -187,7 +197,7 @@ export default async function PaymentStatusPage({
             marginBottom: 28,
           }}
         >
-          نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية
+          {isAr ? "نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية" : "Demonstration preview — no real payments are collected"}
         </div>
 
         <div
@@ -207,7 +217,7 @@ export default async function PaymentStatusPage({
 
         <h1
           style={{
-            fontFamily: "var(--font-display-ar)",
+            fontFamily: isAr ? "var(--font-display-ar)" : "var(--font-display-en)",
             fontSize: 34,
             lineHeight: 1.25,
             color: "var(--ink)",
@@ -222,7 +232,7 @@ export default async function PaymentStatusPage({
 
         {orderNumber && (
           <p style={{ color: "var(--ink-muted)", fontSize: 14, marginTop: 18 }}>
-            رقم الطلب: <strong dir="ltr">{orderNumber}</strong>
+            {isAr ? "رقم الطلب:" : "Order number:"} <strong dir="ltr">{orderNumber}</strong>
           </p>
         )}
 
@@ -251,7 +261,7 @@ export default async function PaymentStatusPage({
                 textDecoration: "none",
               }}
             >
-              عرض تفاصيل الطلب
+              {isAr ? "عرض تفاصيل الطلب" : "View order details"}
             </Link>
           )}
           <Link
@@ -266,7 +276,7 @@ export default async function PaymentStatusPage({
               textDecoration: "none",
             }}
           >
-            متابعة التسوق
+            {isAr ? "متابعة التسوق" : "Continue shopping"}
           </Link>
         </div>
       </section>

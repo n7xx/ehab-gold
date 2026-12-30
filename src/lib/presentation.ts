@@ -19,3 +19,16 @@ export function cleanPublicAnnouncement(value: string) {
 
 export const PRESENTATION_NOTICE_AR = "نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية";
 export const PRESENTATION_NOTICE_EN = "Demonstration preview — no real payments are collected";
+
+export const PUBLIC_BRANCH_ADDRESS_AR = "فرع السيوف — الإسكندرية";
+export const PUBLIC_BRANCH_ADDRESS_EN = "El-Seyouf Branch — Alexandria, Egypt";
+
+/** Existing Neon rows may still carry the old unverified detailed address.
+ * Public surfaces always show the approved area-level address instead. */
+export function cleanPublicBranchAddress(value: string | null | undefined, locale: "ar" | "en") {
+  const text = String(value ?? "").trim();
+  if (!text || /عنوان تجريبي|يُعتمد قبل الإطلاق|demo placeholder|verify before launch/i.test(text)) {
+    return locale === "ar" ? PUBLIC_BRANCH_ADDRESS_AR : PUBLIC_BRANCH_ADDRESS_EN;
+  }
+  return text;
+}

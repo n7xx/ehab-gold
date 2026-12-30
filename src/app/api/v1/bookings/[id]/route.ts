@@ -4,6 +4,7 @@ import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { stripSecrets } from "@/lib/security";
 import { rescheduleBookingAtomic } from "@/lib/store-service";
 import { durableMutation, durableRead } from "@/lib/pg-sync";
+import { cleanPublicBranchAddress } from "@/lib/presentation";
 
 async function GET_handler(
   req: NextRequest,
@@ -30,6 +31,8 @@ async function GET_handler(
     (user && (user.id === b.user_id || ["admin", "sales"].includes(user.role)));
   if (!allowed) return NextResponse.json({ code: "FORBIDDEN" }, { status: 403 });
 
+  b.address_ar = cleanPublicBranchAddress(String(b.address_ar ?? ""), "ar");
+  b.address_en = cleanPublicBranchAddress(String(b.address_en ?? ""), "en");
   return NextResponse.json({ ...stripSecrets(b), items: JSON.parse(String(b.items_json || "[]")) });
 }
 

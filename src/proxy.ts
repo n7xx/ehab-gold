@@ -16,7 +16,10 @@ export function proxy(request: NextRequest) {
       });
     }
   }
-  return NextResponse.next();
+  const locale = segments[0] === "eg" && segments[1] === "en" ? "en" : "ar";
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-ehab-locale", locale);
+  return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
 export const config = {

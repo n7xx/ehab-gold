@@ -581,3 +581,21 @@ test("40. Final review: store sell/buy semantics stay consistent end to end", as
   assert.ok(gramaty.includes("sellMinor: Math.round(row.buy * 100)"));
   assert.ok(gramaty.includes("buyMinor: Math.round(row.sell * 100)"));
 });
+
+test("41. Public branch address and server locale rendering", async () => {
+  const fs = await import("node:fs");
+  const { cleanPublicBranchAddress } = await import("../src/lib/presentation");
+  assert.equal(cleanPublicBranchAddress("السيوف شماعة، الإسكندرية، مصر (عنوان تجريبي — يُعتمد قبل الإطلاق)", "ar"), "فرع السيوف — الإسكندرية");
+  assert.equal(cleanPublicBranchAddress("El-Seyouf, Alexandria, Egypt (Demo placeholder — verify before launch)", "en"), "El-Seyouf Branch — Alexandria, Egypt");
+  const seed = fs.readFileSync("src/lib/seed.ts", "utf8");
+  assert.ok(!seed.includes("عنوان تجريبي — يُعتمد قبل الإطلاق"));
+  assert.ok(!seed.includes("Demo placeholder — verify before launch"));
+  const proxy = fs.readFileSync("src/proxy.ts", "utf8");
+  const layout = fs.readFileSync("src/app/layout.tsx", "utf8");
+  assert.ok(proxy.includes('requestHeaders.set("x-ehab-locale", locale)'));
+  assert.ok(layout.includes('lang={locale}'));
+  assert.ok(layout.includes('dir={locale === "en" ? "ltr" : "rtl"}'));
+  const payment = fs.readFileSync("src/app/[market]/[locale]/payment/[status]/page.tsx", "utf8");
+  assert.ok(payment.includes("COPY_EN"));
+  assert.ok(payment.includes('lang={isAr ? "ar" : "en"}'));
+});
