@@ -33,6 +33,34 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ id: string; bookingNumber: string; slotDate: string; slotTime: string; serviceType: string; depositStatus: string } | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // EG-009: piece context from PDP/cart links, shown and required for
+  // piece-specific services instead of an ambiguous generic booking.
+  const contextProductId = sp.get("productId");
+  const contextVariantId = sp.get("variantId");
+  const [contextPiece, setContextPiece] = useState<{ nameAr: string; nameEn: string; variantLabelAr: string; variantLabelEn: string; slug: string } | null>(null);
+  const [contextError, setContextError] = useState(false);
+
+  useEffect(() => {
+    if (!contextProductId) return;
+    let cancelled = false;
+    fetch(`/api/v1/products/${encodeURIComponent(contextProductId)}`, { cache: "no-store" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return;
+        if (!d?.product) { setContextError(true); return; }
+        const v = d.variants?.find((x: { id: string }) => x.id === contextVariantId) ?? d.variants?.[0];
+        setContextPiece({
+          nameAr: d.product.nameAr,
+          nameEn: d.product.nameEn,
+          variantLabelAr: v?.labelAr ?? "",
+          variantLabelEn: v?.labelEn ?? "",
+          slug: d.product.slug,
+        });
+      })
+      .catch(() => { if (!cancelled) setContextError(true); });
+    return () => { cancelled = true; };
+  }, [contextProductId, contextVariantId]);
 
   useEffect(() => {
     params.then((p) => {
@@ -55,9 +83,25 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
   const isAr = locale === "ar";
   const base = `/${mCode}/${locale}`;
   const selectedSvc = SERVICES.find((s) => s.key === serviceType) ?? SERVICES[0];
+  const needsPiece = serviceType === "piece_tryon" || serviceType === "deposit_hold";
+  const pieceMissing = needsPiece && !contextProductId;
+  const fieldErrors = {
+    name: contactName.trim().length < 2 ? (isAr ? "اكتب الاسم الكامل" : "Enter your full name") : "",
+    phone: contactPhone.replace(/[^\d+]/g, "").length < 10 ? (isAr ? "اكتب رقم هاتف صحيح بكود الدولة" : "Enter a valid phone with country code") : "",
+    slot: !slotTime ? (isAr ? "اختر وقتًا متاحًا" : "Choose an available time") : "",
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setTouched({ name: true, phone: true, slot: true });
+    if (pieceMissing) {
+      setErr(isAr ? "اختر القطعة أولًا من صفحة المنتج، أو غيّر نوع الخدمة إلى زيارة عامة." : "Choose the piece from its product page first, or switch to a general visit.");
+      return;
+    }
+    if (Object.values(fieldErrors).some(Boolean)) {
+      setErr(isAr ? "راجع الحقول المعلّمة قبل تأكيد الحجز." : "Please fix the highlighted fields before confirming.");
+      return;
+    }
     setErr(null);
     setBusy(true);
     try {
@@ -235,11 +279,13 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
         <div className="book-fields">
           <div className="field">
             <label className="field-label" htmlFor="book-name">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
-            <input id="book-name" className="input" autoComplete="name" required value={contactName} onChange={(e) => setContactName(e.target.value)} />
+            <input id="book-name" className="input" autoComplete="name" value={contactName} aria-invalid={touched.name && !!fieldErrors.name} aria-describedby="book-name-err" onBlur={() => setTouched((t) => ({ ...t, name: true }))} onChange={(e) => setContactName(e.target.value)} />
+            {touched.name && fieldErrors.name && <p id="book-name-err" className="field-error" role="alert">{fieldErrors.name}</p>}
           </div>
           <div className="field">
             <label className="field-label" htmlFor="book-phone">{isAr ? "رقم الهاتف *" : "Phone *"}</label>
-            <input id="book-phone" className="input tabular" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" required value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+            <input id="book-phone" className="input tabular" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={contactPhone} aria-invalid={touched.phone && !!fieldErrors.phone} aria-describedby="book-phone-err" onBlur={() => setTouched((t) => ({ ...t, phone: true }))} onChange={(e) => setContactPhone(e.target.value)} />
+            {touched.phone && fieldErrors.phone && <p id="book-phone-err" className="field-error" role="alert">{fieldErrors.phone}</p>}
           </div>
           <div className="field">
             <label className="field-label" htmlFor="book-attendees">{isAr ? "عدد الحضور" : "Attendees"}</label>
@@ -252,9 +298,45 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           <textarea id="book-notes" className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
-        <button type="submit" className="btn btn-primary btn-lg book-submit" disabled={busy || !slotTime}>
+        {needsPiece && (
+          <div className={`callout ${pieceMissing || contextError ? "callout-warning" : ""}`} role="status">
+            {contextPiece ? (
+              <span>
+                {isAr ? "القطعة المطلوب تجهيزها: " : "Piece to prepare: "}
+                <strong>{isAr ? contextPiece.nameAr : contextPiece.nameEn}</strong>
+                {(isAr ? contextPiece.variantLabelAr : contextPiece.variantLabelEn) ? ` • ${isAr ? contextPiece.variantLabelAr : contextPiece.variantLabelEn}` : ""}
+              </span>
+            ) : pieceMissing ? (
+              <span>
+                {isAr
+                  ? "تجربة قطعة محددة تحتاج اختيار القطعة أولًا. اخترها من الكتالوج ثم اضغط «احجز تجربة» من صفحتها، أو غيّر الخدمة إلى زيارة عامة."
+                  : "A specific piece try-on needs a chosen piece. Pick it in the catalog and use “Book try-on” on its page, or switch to a general visit."}{" "}
+                <Link href={`${base}/shop`} className="btn-link">{isAr ? "تصفح القطع" : "Browse pieces"}</Link>
+              </span>
+            ) : (
+              <span>{isAr ? "جار تحميل بيانات القطعة المختارة..." : "Loading the selected piece..."}</span>
+            )}
+          </div>
+        )}
+
+        <div className="panel-ivory book-summary" aria-live="polite">
+          <div className="book-summary-row"><span>{isAr ? "الخدمة" : "Service"}</span><strong>{isAr ? selectedSvc.ar : selectedSvc.en}</strong></div>
+          <div className="book-summary-row"><span>{isAr ? "الفرع" : "Branch"}</span><strong>{isAr ? "فرع السيوف، الإسكندرية" : "El-Seyouf, Alexandria"}</strong></div>
+          <div className="book-summary-row"><span>{isAr ? "التاريخ والوقت (القاهرة)" : "Date & time (Cairo)"}</span><bdi className="tabular font-bold">{slotDate || "—"} • {slotTime || (isAr ? "اختر وقتًا" : "pick a time")}</bdi></div>
+          {needsPiece && (
+            <div className="book-summary-row"><span>{isAr ? "القطعة" : "Piece"}</span><strong>{contextPiece ? (isAr ? contextPiece.nameAr : contextPiece.nameEn) : isAr ? "لم تُختر بعد" : "Not chosen yet"}</strong></div>
+          )}
+          <div className="book-summary-row"><span>{isAr ? "العربون" : "Deposit"}</span><strong>{selectedSvc.deposit > 0 ? formatMoney(selectedSvc.deposit, locale) : isAr ? "لا عربون مطلوب" : "Not required"}</strong></div>
+        </div>
+
+        <button type="submit" className="btn btn-primary btn-lg book-submit" disabled={busy || pieceMissing} aria-describedby={pieceMissing ? "book-piece-required" : undefined}>
           {isAr ? "تأكيد الحجز في فرع السيوف" : "Confirm El-Seyouf Booking"}
         </button>
+        {pieceMissing && (
+          <p id="book-piece-required" className="field-error" role="alert">
+            {isAr ? "زر التأكيد متوقف حتى تختار القطعة أو تغيّر نوع الخدمة." : "Confirmation is paused until you choose a piece or change the service type."}
+          </p>
+        )}
       </form>
     </div>
   );

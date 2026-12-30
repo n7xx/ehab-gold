@@ -2,8 +2,35 @@ import Link from "next/link";
 import { ProductImage as Image } from "./ProductImage";
 import { CheckCircle2, Clock, Truck, AlertCircle } from "lucide-react";
 import { ProductCardFloatActions, ProductCardQuickView } from "./ProductCardActions";
-import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
+import { formatGrams, formatMarketTime, formatMoney, type Locale, type MarketCode } from "@/lib/format";
 import type { CatalogItemView } from "@/lib/store-service";
+
+/** EG-013: generic/category artwork must never pass as the actual piece. */
+export function isIllustrativeImage(src: string) {
+  return /cat-[a-z]+\.(svg|jpg|png)/i.test(src) || src.endsWith(".svg");
+}
+
+/** EG-028: keep pricing/demo annotations out of the display name; badges carry them. */
+export function cleanDisplayName(name: string) {
+  return name
+    .replace(/\s*\([^)]*(?:سعر|شامل|مثال|تجريب|demo|all[- ]?inclusive|pricing)[^)]*\)/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Arabic count grammar: 1 قطعة، 2 قطعتان، 3-10 قطع، 11+ قطعة. */
+export function arabicPieceCount(n: number) {
+  if (n === 1) return "قطعة واحدة";
+  if (n === 2) return "قطعتان";
+  if (n >= 3 && n <= 10) return `${n} قطع`;
+  return `${n} قطعة`;
+}
+export function arabicDesignCount(n: number) {
+  if (n === 1) return "تصميم واحد";
+  if (n === 2) return "تصميمان";
+  if (n >= 3 && n <= 10) return `${n} تصاميم`;
+  return `${n} تصميمًا`;
+}
 
 export function ProductCard({
   item,
@@ -16,6 +43,8 @@ export function ProductCard({
 }) {
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
+  const displayName = cleanDisplayName(isAr ? item.nameAr : item.nameEn);
+  const illustrative = isIllustrativeImage(item.imageUrl);
 
   const avail = (() => {
     if (item.availabilityState === "in_stock") {
@@ -45,9 +74,14 @@ export function ProductCard({
 
         <ProductCardFloatActions item={item} locale={locale} />
 
-        <Link href={`${base}/products/${item.slug}`} aria-label={isAr ? item.nameAr : item.nameEn}>
-          <Image src={item.imageUrl} alt={isAr ? item.nameAr : item.nameEn}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
+        <Link href={`${base}/products/${item.slug}`} aria-label={displayName}>
+          <Image src={item.imageUrl} alt={illustrative ? (isAr ? `صورة توضيحية: ${displayName}` : `Illustrative image: ${displayName}`) : displayName} width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
         </Link>
+        {illustrative && (
+          <span className="badge badge-illustrative product-illustrative">
+            {isAr ? "صورة توضيحية" : "Illustrative photo"}
+          </span>
+        )}
       </div>
 
       <div className="product-body">
@@ -55,14 +89,14 @@ export function ProductCard({
           <span>
             <bdi>{isAr ? `عيار ${item.karat}` : `${item.karat}K`}</bdi>
             {item.pieceCount > 1 && (
-              <> • {isAr ? `${item.pieceCount} قطع` : `${item.pieceCount} pcs`}</>
+              <> • {isAr ? arabicPieceCount(item.pieceCount) : `${item.pieceCount} pcs`}</>
             )}
           </span>
           <bdi className="tabular">{formatGrams(item.billableMicroGrams, locale)}</bdi>
         </div>
 
         <Link href={`${base}/products/${item.slug}`} className="product-title">
-          {isAr ? item.nameAr : item.nameEn}
+          {displayName}
         </Link>
 
         <div className="product-price">
@@ -81,6 +115,15 @@ export function ProductCard({
           )}
         </div>
 
+        {item.rateStatus !== "demo" && item.rateTimestamp && (
+          <div className="product-price-note">
+            {item.rateStatus === "stale"
+              ? isAr ? "آخر سعر معروف" : "Last known price"
+              : isAr ? "سعر محدّث" : "Updated price"}
+            {" • "}
+            <bdi>{formatMarketTime(item.rateTimestamp, locale, "Africa/Cairo", false)}</bdi>
+          </div>
+        )}
         <ProductCardQuickView item={item} marketCode={marketCode} locale={locale} />
         <div className={`product-availability ${avail.cls}`}>
           {avail.icon}

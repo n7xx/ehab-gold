@@ -9,6 +9,8 @@ import {
   Calculator,
   BookOpen,
   ShieldCheck,
+  Scale,
+  Gem,
   FileText,
   Sparkles,
   Plus,
@@ -19,6 +21,7 @@ import { refreshCatalogTables } from "@/lib/pg-sync";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket, isBranchOpenNow } from "@/lib/format";
 import { HomeFeaturedTabs } from "@/components/HomeFeaturedTabs";
 import { HomeBudgetForm } from "@/components/HomeBudgetForm";
+import { arabicDesignCount, cleanDisplayName } from "@/components/ProductCard";
 import { isSandboxRateSource, rateNumbersDisplayable } from "@/lib/gold-rate";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +41,8 @@ export default async function HomePage({
   await refreshCatalogTables();
   const rate = await getFreshRateSnapshot();
   const categories = getCategoriesWithCounts();
-  const jewelryCats = categories.filter((c) => c.group_type === "jewelry").slice(0, 8);
+  const jewelryCats = categories.filter((c) => c.product_count > 0);
+  const totalDesigns = categories.reduce((sum, c) => sum + c.product_count, 0);
   const newArrivals = queryCatalog({ market: market.code, availability: "in_stock", limit: 24 }).items;
   const bullionItems = queryCatalog({ market: market.code, category: "bars", limit: 4 }).items.concat(
     queryCatalog({ market: market.code, category: "coins", limit: 2 }).items
@@ -49,10 +53,10 @@ export default async function HomePage({
   const rateUnavailable = isAr ? "غير متاح حاليًا" : "Unavailable";
 
   const rateCards = [
-    { karat: 21, labelAr: "عيار 21 (جرام)", labelEn: "21K Gold (gram)", sell: rate.sell_21_minor, buy: rate.buy_21_minor },
-    { karat: 18, labelAr: "عيار 18 (جرام)", labelEn: "18K Gold (gram)", sell: rate.sell_18_minor, buy: rate.buy_18_minor },
-    { karat: 24, labelAr: "عيار 24 (جرام)", labelEn: "24K Fine (gram)", sell: rate.sell_24_minor, buy: rate.buy_24_minor },
-    { karat: 21, labelAr: "جنيه الذهب (8 جم)", labelEn: "Gold Sovereign (8g)", sell: rate.pound_sell_minor, buy: rate.pound_buy_minor },
+    { karat: 21, href: "/shop?karat=21", labelAr: "عيار 21 (جرام)", labelEn: "21K Gold (gram)", sell: rate.sell_21_minor, buy: rate.buy_21_minor },
+    { karat: 18, href: "/shop?karat=18", labelAr: "عيار 18 (جرام)", labelEn: "18K Gold (gram)", sell: rate.sell_18_minor, buy: rate.buy_18_minor },
+    { karat: 24, href: "/bullion/bars", labelAr: "عيار 24 (جرام)", labelEn: "24K Fine (gram)", sell: rate.sell_24_minor, buy: rate.buy_24_minor },
+    { karat: 21, href: "/bullion/coins", labelAr: "جنيه الذهب (8 جم)", labelEn: "Gold Sovereign (8g)", sell: rate.pound_sell_minor, buy: rate.pound_buy_minor },
   ];
 
   const faqs = isAr
@@ -129,57 +133,11 @@ export default async function HomePage({
                 <Arrow size={17} />
               </Link>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. CLEAR RATES — Section 05 #2 */}
-      <section className="section-tight" aria-labelledby="rates-heading">
-        <div className="container">
-          <div className="section-header" style={{ marginBottom: 20 }}>
-            <div>
-              <span className="eyebrow">{isAr ? "شفافية التسعير" : "Transparent Rates"}</span>
-              <h2 id="rates-heading" className="section-title">
-                {isAr ? "أسعار واضحة قبل قرار الشـراء" : "Clear Gold Rates"}
-              </h2>
-              <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
-                {!showRateNumbers
-                  ? isAr
-                    ? "سعر السوق المصري غير متاح حاليًا • لا نعرض أرقامًا تجريبية"
-                    : "Egyptian market rate unavailable • no placeholder numbers shown"
-                  : isSandboxRateSource(rate.source_name)
-                    ? isAr ? "سعر اختبار Sandbox" : "Sandbox test rate"
-                    : isAr
-                      ? `${rate.status === "live" ? "سعر السوق المصري مباشر" : "آخر سعر مصري معروف"} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت القاهرة)`
-                      : `${rate.status === "live" ? "Live Egyptian market rate" : "Last known Egyptian rate"} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} Cairo time`}
-              </p>
+            <div className="hero-proof" aria-label={isAr ? "وضوح الشراء" : "Buying clarity"}>
+              <span><Gem size={16} aria-hidden="true" />{isAr ? "عيار ودمغة كل قطعة" : "Karat & hallmark on every piece"}</span>
+              <span><Scale size={16} aria-hidden="true" />{isAr ? "وزن صافي ومصنعية مفصّلة" : "Net weight & itemized workmanship"}</span>
+              <span><MapPin size={16} aria-hidden="true" />{isAr ? "فرع السيوف — الإسكندرية" : "El-Seyouf branch — Alexandria"}</span>
             </div>
-            <div className="flex gap-3 flex-wrap">
-              <Link href={`${base}/prices`} className="btn btn-outline btn-sm">
-                {isAr ? "كل الأسعار والرسوم" : "All Prices & Charts"}
-              </Link>
-              <Link href={`${base}/pricing-methodology`} className="btn btn-link text-sm">
-                {isAr ? "إزاي بنحسبها؟" : "How do we calculate?"}
-              </Link>
-            </div>
-          </div>
-
-          <div className="rate-cards-grid">
-            {rateCards.map((rc) => (
-              <Link href={`${base}/shop?karat=${rc.karat}`} key={rc.labelEn} className="rate-card">
-                <span className="rate-card-label">{isAr ? rc.labelAr : rc.labelEn}</span>
-                <span className="rate-card-price tabular">
-                  <bdi>{showRateNumbers ? formatMoney(rc.sell, locale, market.currency) : rateUnavailable}</bdi>
-                </span>
-                <div className="rate-card-meta">
-                  <span>{isAr ? "لو بتشتري من المحل" : "Store sells"}</span>
-                  <span className="tabular">
-                    {isAr ? "شراء منا:" : "Buys:"}{" "}
-                    <bdi>{showRateNumbers ? formatMoney(rc.buy, locale, market.currency) : rateUnavailable}</bdi>
-                  </span>
-                </div>
-              </Link>
-            ))}
           </div>
         </div>
       </section>
@@ -195,21 +153,21 @@ export default async function HomePage({
               </h2>
             </div>
             <Link href={`${base}/shop`} className="btn-link text-sm flex items-center gap-1">
-              {isAr ? "تصفح الكتالوج الكامل (120 تصميمًا)" : "Browse full catalog (120 designs)"}
+              {isAr ? `تصفح الكتالوج الكامل (${arabicDesignCount(totalDesigns)})` : `Browse full catalog (${totalDesigns} designs)`}
               <Arrow size={15} />
             </Link>
           </div>
 
-          <div className="category-grid">
+          <div className="category-grid category-grid--editorial">
             {jewelryCats.map((cat) => (
-              <Link href={`${base}/jewelry/${cat.slug}`} key={cat.slug} className="category-card">
+              <Link href={`${base}/${cat.group_type === "bullion" ? "bullion" : "jewelry"}/${cat.slug}`} key={cat.slug} className="category-card">
                 <div className="category-card-media">
                   <ProductImage src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
                 </div>
                 <div className="category-card-title">
                   <span>{isAr ? cat.name_ar : cat.name_en}</span>
                   <span className="category-card-count tabular">
-                    {isAr ? `${cat.product_count} تصميم` : `${cat.product_count}`}
+                    {isAr ? arabicDesignCount(cat.product_count) : `${cat.product_count} designs`}
                   </span>
                 </div>
               </Link>
@@ -301,6 +259,57 @@ export default async function HomePage({
         </div>
       </section>
 
+      {/* 2. CLEAR RATES — Section 05 #2 */}
+      <section className="section-tight" aria-labelledby="rates-heading">
+        <div className="container">
+          <div className="section-header" style={{ marginBottom: 20 }}>
+            <div>
+              <span className="eyebrow">{isAr ? "شفافية التسعير" : "Transparent Rates"}</span>
+              <h2 id="rates-heading" className="section-title">
+                {isAr ? "أسعار واضحة قبل قرار الشـراء" : "Clear Gold Rates"}
+              </h2>
+              <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
+                {!showRateNumbers
+                  ? isAr
+                    ? "سعر السوق المصري غير متاح حاليًا • لا نعرض أرقامًا تجريبية"
+                    : "Egyptian market rate unavailable • no placeholder numbers shown"
+                  : isSandboxRateSource(rate.source_name)
+                    ? isAr ? "سعر اختبار Sandbox" : "Sandbox test rate"
+                    : isAr
+                      ? `${rate.status === "live" ? "سعر السوق المصري مباشر" : "آخر سعر مصري معروف"} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت القاهرة)`
+                      : `${rate.status === "live" ? "Live Egyptian market rate" : "Last known Egyptian rate"} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} Cairo time`}
+              </p>
+            </div>
+            <div className="flex gap-3 flex-wrap">
+              <Link href={`${base}/prices`} className="btn btn-outline btn-sm">
+                {isAr ? "كل الأسعار والرسوم" : "All Prices & Charts"}
+              </Link>
+              <Link href={`${base}/pricing-methodology`} className="btn btn-link text-sm">
+                {isAr ? "إزاي بنحسبها؟" : "How do we calculate?"}
+              </Link>
+            </div>
+          </div>
+
+          <div className="rate-cards-grid">
+            {rateCards.map((rc) => (
+              <Link href={`${base}${rc.href}`} key={rc.labelEn} className="rate-card">
+                <span className="rate-card-label">{isAr ? rc.labelAr : rc.labelEn}</span>
+                <span className="rate-card-price tabular">
+                  <bdi>{showRateNumbers ? formatMoney(rc.sell, locale, market.currency) : rateUnavailable}</bdi>
+                </span>
+                <div className="rate-card-meta">
+                  <span>{isAr ? "لو بتشتري من المحل" : "Store sells"}</span>
+                  <span className="tabular">
+                    {isAr ? "شراء منا:" : "Buys:"}{" "}
+                    <bdi>{showRateNumbers ? formatMoney(rc.buy, locale, market.currency) : rateUnavailable}</bdi>
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* 6. SHOP BY BUDGET — Section 05 #6 */}
       <section className="section" aria-labelledby="budget-heading">
         <div className="container">
@@ -356,7 +365,7 @@ export default async function HomePage({
               <tbody>
                 {bullionItems.map((b) => (
                   <tr key={b.id}>
-                    <td className="font-semibold">{isAr ? b.nameAr : b.nameEn}</td>
+                    <td className="font-semibold">{cleanDisplayName(isAr ? b.nameAr : b.nameEn)}</td>
                     <td><bdi>{b.karat}K</bdi></td>
                     <td className="tabular"><bdi>{formatGrams(b.billableMicroGrams, locale)}</bdi></td>
                     <td className="tabular font-bold"><bdi>{formatMoney(b.priceMinor, locale, b.currency)}</bdi></td>
@@ -424,7 +433,7 @@ export default async function HomePage({
               <span className={`badge ${branchOpen ? "badge-emerald" : "badge-amber"}`}>
                 {branchOpen ? (isAr ? "مفتوح الآن • 11 ص – 10 م" : "Open Now • 11 AM – 10 PM") : (isAr ? "مغلق حاليًا • يفتح 11 ص" : "Closed • Opens 11 AM")}
               </span>
-              <span className="text-xs text-muted">{isAr ? "توقيت القاهرة (Africa/Cairo)" : "Africa/Cairo Time"}</span>
+              <span className="text-xs text-muted">{isAr ? "بتوقيت القاهرة" : "Cairo time"}</span>
             </div>
             <div className="flex gap-3 flex-wrap">
               <Link href={`${base}/book`} className="btn btn-dark btn-lg">

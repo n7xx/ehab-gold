@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { formatGrams, formatMarketTime, formatMoney, type Locale, type MarketCode } from "@/lib/format";
 import { useStore } from "./StoreProvider";
-import { ProductCard } from "./ProductCard";
+import { ProductCard, cleanDisplayName, isIllustrativeImage } from "./ProductCard";
 import type { CatalogItemView } from "@/lib/store-service";
 
 export interface PdpVariant {
@@ -229,12 +229,27 @@ export function ProductDetailClient({
     );
   })();
 
+  const categoryLabels: Record<string, [string, string]> = {
+    rings: ["خواتم", "Rings"], bands: ["دبل ومحابس", "Wedding Bands"],
+    necklaces: ["سلاسل وعقود", "Necklaces"], pendants: ["دلايات", "Pendants"],
+    bangles: ["غوايش", "Bangles"], bracelets: ["أساور وإنسيالات", "Bracelets"],
+    earrings: ["حلقان", "Earrings"], anklets: ["خلاخيل", "Anklets"],
+    sets: ["أطقم وشبكات", "Bridal Sets"], bars: ["سبائك ذهبية", "Gold Bars"],
+    coins: ["جنيهات ذهبية", "Gold Coins"],
+  };
+  const categoryLabel = categoryLabels[product.categorySlug]
+    ? (isAr ? categoryLabels[product.categorySlug][0] : categoryLabels[product.categorySlug][1])
+    : product.categorySlug;
+  const displayName = cleanDisplayName(isAr ? product.nameAr : product.nameEn);
+  const illustrative = isIllustrativeImage(activeImg);
+  const galleryIndex = Math.max(0, product.gallery.indexOf(activeImg));
+
   const waMessage = encodeURIComponent(
     `${isAr ? "مرحبًا قصر إيهاب، استفسار عن القطعة:" : "Hello Ehab Gold, inquiry about:"} ${product.nameAr} (${activeVar.sku})`
   );
 
   return (
-    <div className="container section-tight">
+    <div className="container section-tight pdp-page">
       {/* Breadcrumbs */}
       <nav className="breadcrumbs" aria-label={isAr ? "مسار التنقل" : "Breadcrumb"}>
         <Link href={base}>{isAr ? "الرئيسية" : "Home"}</Link>
@@ -242,37 +257,34 @@ export function ProductDetailClient({
         <Link href={`${base}/shop`}>{isAr ? "الكتالوج" : "Catalog"}</Link>
         <span>/</span>
         <Link href={`${base}/${["bars", "coins"].includes(product.categorySlug) ? "bullion" : "jewelry"}/${product.categorySlug}`}>
-          {product.categorySlug}
+          {categoryLabel}
         </Link>
         <span>/</span>
-        <span className="text-secondary">{isAr ? product.nameAr : product.nameEn}</span>
+        <span className="text-secondary" aria-current="page">{displayName}</span>
       </nav>
 
       {/* Main 58/42 PDP Layout */}
       <div className="pdp-grid">
         {/* Gallery */}
         <div>
-          <div
-            style={{
-              position: "relative",
-              background: "var(--ivory-deep)",
-              border: "1px solid var(--border)",
-              borderRadius: "var(--radius-xs)",
-              overflow: "hidden",
-              aspectRatio: "4/5",
-              cursor: "zoom-in",
-            }}
-            onClick={() => setZoomed(true)}
-          >
+          <div className="pdp-gallery" onClick={() => setZoomed(true)}>
             <Image
               src={activeImg}
-              alt={isAr ? product.nameAr : product.nameEn}
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-             width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
+              alt={illustrative ? (isAr ? `صورة توضيحية: ${displayName}` : `Illustrative image: ${displayName}`) : displayName}
+              width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" priority />
+            {illustrative && (
+              <span className="badge badge-illustrative product-illustrative">
+                {isAr ? "صورة توضيحية — ليست صورة القطعة الفعلية" : "Illustrative photo — not the actual piece"}
+              </span>
+            )}
+            {product.gallery.length > 1 && (
+              <span className="pdp-gallery-count tabular" aria-live="polite">
+                {galleryIndex + 1} / {product.gallery.length}
+              </span>
+            )}
             <button
               type="button"
-              className="float-icon-btn"
-              style={{ position: "absolute", bottom: 14, insetInlineEnd: 14, width: 40, height: 40 }}
+              className="float-icon-btn pdp-zoom-btn"
               aria-label={isAr ? "تكبير الصورة" : "Zoom image"}
               onClick={(e) => {
                 e.stopPropagation();
@@ -284,116 +296,41 @@ export function ProductDetailClient({
           </div>
 
           {product.gallery.length > 1 && (
-            <div className="flex gap-2 mt-3 flex-wrap">
+            <div className="pdp-thumbs">
               {product.gallery.map((g, i) => (
                 <button
                   key={g + i}
                   type="button"
+                  className="pdp-thumb"
+                  aria-pressed={activeImg === g}
+                  aria-label={isAr ? `صورة المنتج ${i + 1} من ${product.gallery.length}` : `Product image ${i + 1} of ${product.gallery.length}`}
                   onClick={() => setActiveImg(g)}
-                  style={{
-                    width: 76,
-                    height: 92,
-                    padding: 0,
-                    border: activeImg === g ? "2px solid var(--gold-dark)" : "1px solid var(--border)",
-                    borderRadius: "var(--radius-xs)",
-                    overflow: "hidden",
-                    cursor: "pointer",
-                    background: "none",
-                  }}
                 >
-                  <Image src={g} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
+                  <Image src={g} alt="" width={152} height={184} sizes="76px" />
                 </button>
               ))}
             </div>
           )}
 
-          {/* Specs Table */}
-          <div className="panel mt-6">
-            <h2 style={{ fontSize: "1.2rem", marginBottom: 14 }}>{isAr ? "المواصفات الدقيقة والوزن" : "Specifications & Weight"}</h2>
-            <table className="data-table">
-              <tbody>
-                <tr>
-                  <td className="text-secondary">{isAr ? "رمز التصميم / المتغير" : "Design / Variant SKU"}</td>
-                  <td className="font-semibold"><bdi>{activeVar.sku}</bdi></td>
-                </tr>
-                <tr>
-                  <td className="text-secondary">{isAr ? "العيار والدمغة" : "Karat & Purity"}</td>
-                  <td className="font-semibold"><bdi>{activeVar.karat}K ({activeVar.karat === 24 ? "999.9" : activeVar.karat === 21 ? "875" : activeVar.karat === 22 ? "916" : activeVar.karat === 18 ? "750" : "585"})</bdi></td>
-                </tr>
-                <tr>
-                  <td className="text-secondary">{isAr ? "الوزن الإجمالي" : "Gross Weight"}</td>
-                  <td className="tabular font-semibold"><bdi>{formatGrams(activeVar.grossMicroGrams, locale)}</bdi></td>
-                </tr>
-                <tr>
-                  <td className="text-secondary">{isAr ? "وزن المكونات غير الذهبية (الفصوص)" : "Non-Gold Weight (Stones)"}</td>
-                  <td className="tabular"><bdi>{formatGrams(activeVar.nonGoldMicroGrams, locale)}</bdi></td>
-                </tr>
-                <tr>
-                  <td className="text-secondary">{isAr ? "وزن الذهب القابل للتسعير" : "Billable Gold Weight"}</td>
-                  <td className="tabular font-bold text-gold"><bdi>{formatGrams(activeVar.billableMicroGrams, locale)}</bdi></td>
-                </tr>
-                {product.pieceCount > 1 && (
-                  <tr>
-                    <td className="text-secondary">{isAr ? "عدد القطع المشمولة في السعر" : "Pieces Included"}</td>
-                    <td className="font-semibold">{isAr ? `${product.pieceCount} قطع` : `${product.pieceCount} pieces`}</td>
-                  </tr>
-                )}
-                {(product.dimensionsAr || product.dimensionsEn) && (
-                  <tr>
-                    <td className="text-secondary">{isAr ? "الأبعاد" : "Dimensions"}</td>
-                    <td>{isAr ? product.dimensionsAr : product.dimensionsEn}</td>
-                  </tr>
-                )}
-                {(product.stonesDescAr || product.stonesDescEn) && (
-                  <tr>
-                    <td className="text-secondary">{isAr ? "الفصوص والأحجار" : "Stones"}</td>
-                    <td>{isAr ? product.stonesDescAr : product.stonesDescEn}</td>
-                  </tr>
-                )}
-                {(product.claspAr || product.claspEn) && (
-                  <tr>
-                    <td className="text-secondary">{isAr ? "نوع القفل" : "Clasp"}</td>
-                    <td>{isAr ? product.claspAr : product.claspEn}</td>
-                  </tr>
-                )}
-                {activeVar.certificateCode && (
-                  <tr>
-                    <td className="text-secondary">{isAr ? "رقم الشهادة" : "Certificate Code"}</td>
-                    <td>
-                      <Link href={`${base}/certificates/verify?code=${encodeURIComponent(activeVar.certificateCode)}`} className="btn-link">
-                        <bdi>{activeVar.certificateCode}</bdi>
-                      </Link>
-                    </td>
-                  </tr>
-                )}
-                <tr>
-                  <td className="text-secondary">{isAr ? "محتويات العبوة" : "Package Contents"}</td>
-                  <td className="text-sm">{isAr ? product.packageContentsAr : product.packageContentsEn}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
         </div>
 
         {/* Sticky Buy Column (42%) */}
-        <div className="pdp-buy-col panel">
-          <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="pdp-buy-col"><div className="panel pdp-buy-panel">
+          <div className="pdp-sku-row">
             <span className="text-xs text-muted"><bdi>{activeVar.sku}</bdi></span>
             {availBadge}
           </div>
 
-          <h1 style={{ fontSize: "clamp(1.45rem, 2.5vw, 2rem)", marginBottom: 8 }}>
-            {isAr ? product.nameAr : product.nameEn}
-          </h1>
+          <h1 className="pdp-title">{displayName}</h1>
 
-          <p className="text-sm text-secondary">{isAr ? product.descriptionAr : product.descriptionEn}</p>
+          <p className="pdp-desc">{isAr ? product.descriptionAr : product.descriptionEn}</p>
 
           {/* Price Block */}
-          <div className="panel-ivory mt-4 mb-4">
+          <div className="pdp-price-block">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
-                <div className="text-xs text-muted">{isAr ? "السعر النهائي التقديري للقطعة" : "Estimated Final Price"}</div>
-                <div className="tabular font-bold" style={{ fontSize: "1.95rem", color: "var(--charcoal)" }} aria-live="polite">
+                <div className="pdp-price-label">{isAr ? "السعر النهائي التقديري للقطعة" : "Estimated Final Price"}</div>
+                <div className="pdp-price tabular" aria-live="polite">
                   <bdi>{formatMoney(totalDisplayPrice, locale, currency)}</bdi>
                 </div>
               </div>
@@ -407,15 +344,14 @@ export function ProductDetailClient({
                 <ChevronDown size={14} />
               </button>
             </div>
-            <div className="text-xs text-muted mt-2">
+            <div className="pdp-price-meta">
               {isAr
                 ? `وقت السعر: ${formatMarketTime(rate.recordedAt, locale)} • شامل المعدن والمصنعية • التوصيل يُحسب في الدفع`
                 : `Rate time: ${formatMarketTime(rate.recordedAt, locale)} • Includes metal & workmanship`}
             </div>
 
             {showBreakdown && (
-              <div className="mt-4 pt-3" style={{ borderTop: "1px solid var(--border-strong)" }}>
-                <div className="flex-col gap-2 text-sm">
+              <div className="pdp-breakdown">
                   <div className="flex justify-between">
                     <span>{isAr ? `قيمة المعدن (${formatGrams(activeVar.billableMicroGrams, locale)} × ${formatMoney(activeVar.rateSellPerGramMinor, locale, currency)})` : `Metal (${formatGrams(activeVar.billableMicroGrams, locale)} × ${formatMoney(activeVar.rateSellPerGramMinor, locale, currency)})`}</span>
                     <bdi className="tabular font-semibold">{formatMoney(activeVar.metalMinor * qty, locale, currency)}</bdi>
@@ -439,7 +375,6 @@ export function ProductDetailClient({
                     <span>{isAr ? "متوسط سعر الجرام شامل" : "Effective all-in / gram"}</span>
                     <bdi className="tabular">{formatMoney(activeVar.effectivePerGramMinor, locale, currency)}</bdi>
                   </div>
-                </div>
               </div>
             )}
           </div>
@@ -447,15 +382,15 @@ export function ProductDetailClient({
           {/* Variant Selector */}
           {variants.length > 1 && (
             <div className="mb-4">
-              <div className="flex items-center justify-between mb-2">
-                <label className="field-label" style={{ margin: 0 }}>
+              <div className="pdp-variant-label">
+                <span className="field-label" style={{ margin: 0 }}>
                   {isAr ? "اختاري المقاس / اللون (يغيّر الوزن والسعر)" : "Select Size / Color (updates weight & price)"}
-                </label>
+                </span>
                 <Link href={`${base}/size-guide`} className="btn-link text-xs">
                   {isAr ? "دليل المقاسات" : "Size Guide"}
                 </Link>
               </div>
-              <div className="flex gap-2 flex-wrap">
+              <div className="pdp-variants" role="group" aria-label={isAr ? "المقاس واللون" : "Size and color"}>
                 {variants.map((v) => {
                   const selected = v.id === activeVar.id;
                   const unavailable = v.availabilityState === "out_of_stock";
@@ -464,11 +399,13 @@ export function ProductDetailClient({
                       key={v.id}
                       type="button"
                       onClick={() => selectVariant(v)}
-                      className={`btn btn-sm ${selected ? "btn-dark" : "btn-outline"}`}
-                      style={{ opacity: unavailable ? 0.55 : 1 }}
+                      aria-pressed={selected}
+                      aria-label={unavailable ? `${isAr ? v.labelAr : v.labelEn} — ${isAr ? "غير متاح حاليًا، لن يُستبدل تلقائيًا" : "unavailable, never substituted automatically"}` : undefined}
+                      className={`pdp-variant ${unavailable ? "is-unavailable" : ""}`}
                     >
                       <span>{isAr ? v.labelAr : v.labelEn}</span>
-                      <span className="text-xs tabular">({formatGrams(v.billableMicroGrams, locale)})</span>
+                      <span className="pdp-variant-weight tabular">({formatGrams(v.billableMicroGrams, locale)})</span>
+                      {unavailable && <span className="pdp-variant-weight">{isAr ? "نفد" : "out"}</span>}
                     </button>
                   );
                 })}
@@ -536,33 +473,45 @@ export function ProductDetailClient({
             </div>
           )}
 
+          <div className="pdp-branch-line" aria-live="polite">
+            {availBadge}
+            <span>
+              {isAr
+                ? `المختار: ${activeVar.labelAr} • عيار ${activeVar.karat}`
+                : `Selected: ${activeVar.labelEn} • ${activeVar.karat}K`}
+            </span>
+          </div>
+
           {/* Action Buttons or Out-Of-Stock Alert */}
           {canBuy ? (
-            <div className="flex-col gap-2">
+            <div className="pdp-actions">
               <button
                 type="button"
                 className="btn btn-primary btn-lg w-full"
                 disabled={busy}
+                aria-busy={busy}
                 onClick={() => handleAddToCart(false)}
               >
                 <ShoppingBag size={18} />
                 {isAr ? "أضيفي للسلة" : "Add to Bag"}
               </button>
-              <button
-                type="button"
-                className="btn btn-dark w-full"
-                disabled={busy}
-                onClick={() => handleAddToCart(true)}
-              >
-                {isAr ? "اشتري الآن (مراجعة مستقلة)" : "Buy Now (Separate Checkout)"}
-              </button>
-              <Link
-                href={`${base}/book?service=piece_tryon&productId=${product.id}&variantId=${activeVar.id}`}
-                className="btn btn-outline w-full"
-              >
-                <Calendar size={17} />
-                {isAr ? "احجزي للتجربة في السيوف" : "Book Try-On at El-Seyouf"}
-              </Link>
+              <div className="pdp-actions-row">
+                <button
+                  type="button"
+                  className="btn btn-outline w-full"
+                  disabled={busy}
+                  onClick={() => handleAddToCart(true)}
+                >
+                  {isAr ? "اشتري الآن" : "Buy Now"}
+                </button>
+                <Link
+                  href={`${base}/book?service=piece_tryon&productId=${product.id}&variantId=${activeVar.id}`}
+                  className="btn btn-outline w-full"
+                >
+                  <Calendar size={17} />
+                  {isAr ? "احجزي تجربة بالسيوف" : "Book Try-On"}
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="panel-ivory">
@@ -594,7 +543,7 @@ export function ProductDetailClient({
           )}
 
           {/* Secondary actions: Wishlist, Compare, WhatsApp helper */}
-          <div className="flex gap-2 mt-4 flex-wrap">
+          <div className="pdp-secondary-actions">
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -636,11 +585,104 @@ export function ProductDetailClient({
             </a>
           </div>
 
-          <div className="mt-4 pt-3 text-xs text-muted flex-col gap-1" style={{ borderTop: "1px solid var(--border)" }}>
+          <div className="pdp-assurance">
             <span className="flex items-center gap-2"><ShieldCheck size={14} color="#17634C" /> {isAr ? "تثبيت السعر يتم فقط عند شاشة مراجعة الدفع لمدة 5 دقائق." : "Price lock occurs only at checkout review for 5 min."}</span>
             <span>{isAr ? "تخضع القطعة لسياسة المقاس والتبديل المعتمدة وقت الشراء." : "Covered by purchase-time resizing & exchange policy."}</span>
           </div>
-        </div>
+        </div></div>
+      </div>
+
+      <div className="pdp-details">
+        <details className="pdp-accordion" open>
+          <summary>
+            <span>{isAr ? "المواصفات الدقيقة والوزن" : "Specifications & Weight"}</span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          <div className="pdp-accordion-body">
+            <div className="data-table-wrap">
+            <table className="data-table">
+              <tbody>
+                <tr>
+                  <td className="text-secondary">{isAr ? "رمز التصميم / المتغير" : "Design / Variant SKU"}</td>
+                  <td className="font-semibold"><bdi>{activeVar.sku}</bdi></td>
+                </tr>
+                <tr>
+                  <td className="text-secondary">{isAr ? "العيار والدمغة" : "Karat & Purity"}</td>
+                  <td className="font-semibold"><bdi>{activeVar.karat}K ({activeVar.karat === 24 ? "999.9" : activeVar.karat === 21 ? "875" : activeVar.karat === 22 ? "916" : activeVar.karat === 18 ? "750" : "585"})</bdi></td>
+                </tr>
+                <tr>
+                  <td className="text-secondary">{isAr ? "الوزن الإجمالي" : "Gross Weight"}</td>
+                  <td className="tabular font-semibold"><bdi>{formatGrams(activeVar.grossMicroGrams, locale)}</bdi></td>
+                </tr>
+                <tr>
+                  <td className="text-secondary">{isAr ? "وزن المكونات غير الذهبية (الفصوص)" : "Non-Gold Weight (Stones)"}</td>
+                  <td className="tabular"><bdi>{formatGrams(activeVar.nonGoldMicroGrams, locale)}</bdi></td>
+                </tr>
+                <tr>
+                  <td className="text-secondary">{isAr ? "وزن الذهب القابل للتسعير" : "Billable Gold Weight"}</td>
+                  <td className="tabular font-bold text-gold"><bdi>{formatGrams(activeVar.billableMicroGrams, locale)}</bdi></td>
+                </tr>
+                {product.pieceCount > 1 && (
+                  <tr>
+                    <td className="text-secondary">{isAr ? "عدد القطع المشمولة في السعر" : "Pieces Included"}</td>
+                    <td className="font-semibold">{isAr ? `${product.pieceCount} قطع` : `${product.pieceCount} pieces`}</td>
+                  </tr>
+                )}
+                {(product.dimensionsAr || product.dimensionsEn) && (
+                  <tr>
+                    <td className="text-secondary">{isAr ? "الأبعاد" : "Dimensions"}</td>
+                    <td>{isAr ? product.dimensionsAr : product.dimensionsEn}</td>
+                  </tr>
+                )}
+                {(product.stonesDescAr || product.stonesDescEn) && (
+                  <tr>
+                    <td className="text-secondary">{isAr ? "الفصوص والأحجار" : "Stones"}</td>
+                    <td>{isAr ? product.stonesDescAr : product.stonesDescEn}</td>
+                  </tr>
+                )}
+                {(product.claspAr || product.claspEn) && (
+                  <tr>
+                    <td className="text-secondary">{isAr ? "نوع القفل" : "Clasp"}</td>
+                    <td>{isAr ? product.claspAr : product.claspEn}</td>
+                  </tr>
+                )}
+                {activeVar.certificateCode && (
+                  <tr>
+                    <td className="text-secondary">{isAr ? "رقم الشهادة" : "Certificate Code"}</td>
+                    <td>
+                      <Link href={`${base}/certificates/verify?code=${encodeURIComponent(activeVar.certificateCode)}`} className="btn-link">
+                        <bdi>{activeVar.certificateCode}</bdi>
+                      </Link>
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  <td className="text-secondary">{isAr ? "محتويات العبوة" : "Package Contents"}</td>
+                  <td className="text-sm">{isAr ? product.packageContentsAr : product.packageContentsEn}</td>
+                </tr>
+              </tbody>
+            </table>
+                      </div>
+          </div>
+        </details>
+        <details className="pdp-accordion">
+          <summary>
+            <span>{isAr ? "التوصيل والاستبدال والشهادة" : "Delivery, exchange & certificate"}</span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          <div className="pdp-accordion-body">
+            <p>
+              {isAr
+                ? "يُحسب التوصيل المؤمّن داخل مراجعة الطلب قبل الدفع، ولا يُضاف أي مبلغ بعد تأكيدك للإجمالي. تثبيت السعر وحجز الوحدة يتمّان فقط عند إصدار عرض السعر في خطوة المراجعة."
+                : "Insured delivery is calculated inside checkout review before payment; nothing is added after you confirm the total. Price lock and unit hold happen only when the quote is issued at review."}
+            </p>
+            <p>
+              {activeVar.certificateCode
+                ? (isAr ? "لهذه النسخة رمز شهادة ظاهر في المواصفات ويمكن التحقق منه قبل الشراء." : "This variant carries a certificate code shown in the specifications, verifiable before purchase.")
+                : (isAr ? "اسألي الفرع عن شهادة القطعة ودمغتها قبل إتمام الشراء." : "Ask the branch about this piece's certificate and hallmark before completing purchase.")}
+            </p>
+          </div>
+        </details>
       </div>
 
       {/* Alternatives (Same Karat / Similar Price) */}

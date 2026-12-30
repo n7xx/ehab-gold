@@ -12,6 +12,7 @@ import {
 } from "@/lib/gold-rate";
 import { formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
 import { PriceAlertForm } from "@/components/PriceAlertForm";
+import { PriceDiscovery } from "./PriceDiscovery";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export default async function PricesPage({
   const meta = getGoldPriceSourceMeta();
   const history = getRateHistory(24);
   const bars = queryCatalog({ category: "bars", limit: 3 }).items;
+  const discoveryItems = queryCatalog({ availability: "in_stock", limit: 120 }).items;
   const showNumbers = rateNumbersDisplayable(rate);
   const freshness = rateFreshness(rate);
   const checkedAt = meta?.checkedAt ?? rate.recorded_at;
@@ -59,7 +61,7 @@ export default async function PricesPage({
     { labelAr: "عيار 21 (جرام — 875)", labelEn: "21K Gold (g)", sell: rate.sell_21_minor, buy: rate.buy_21_minor, karat: 21 },
     { labelAr: "عيار 18 (جرام — 750)", labelEn: "18K Gold (g)", sell: rate.sell_18_minor, buy: rate.buy_18_minor, karat: 18 },
     { labelAr: "عيار 14 (جرام — 585)", labelEn: "14K Gold (g)", sell: rate.sell_14_minor, buy: rate.buy_14_minor, karat: 14 },
-    { labelAr: "جنيه الذهب (8 جم — عيار 21)", labelEn: "Gold Sovereign (8g 21K)", sell: rate.pound_sell_minor, buy: rate.pound_buy_minor, karat: 21 },
+    { labelAr: "جنيه الذهب (8 جم — عيار 21)", labelEn: "Gold Sovereign (8g 21K)", sell: rate.pound_sell_minor, buy: rate.pound_buy_minor, karat: 21, href: "/bullion/coins", ctaAr: "الجنيهات وأسعارها النهائية", ctaEn: "Coins & final prices" },
   ];
 
   return (
@@ -134,6 +136,7 @@ export default async function PricesPage({
       {/* Main Buy/Sell Table */}
       <div className="data-table-wrap mb-6">
         <table className="data-table">
+          <caption className="text-xs text-muted" style={{ textAlign: "start", padding: 8 }}>{isAr ? "أسعار المعدن فقط: عمود الشراء من المحل وعمود البيع للمحل منفصلان، والمصنعية لا تدخل هنا." : "Metal-only rates: store-sell and store-buy columns are separate; workmanship is not included here."}</caption>
           <thead>
             <tr>
               <th>{isAr ? "العيار / الوحدة" : "Karat / Unit"}</th>
@@ -153,8 +156,8 @@ export default async function PricesPage({
                   <bdi>{showNumbers ? formatMoney(r.buy, locale, market.currency) : isAr ? "غير متاح" : "Unavailable"}</bdi>
                 </td>
                 <td>
-                  <Link href={`${base}/shop?karat=${r.karat}`} className="btn btn-outline btn-sm">
-                    {isAr ? `قطع عيار ${r.karat}` : `Shop ${r.karat}K`}
+                  <Link href={`${base}${"href" in r && r.href ? r.href : `/shop?karat=${r.karat}`}`} className="btn btn-outline btn-sm">
+                    {isAr ? ("ctaAr" in r && r.ctaAr ? r.ctaAr : `قطع عيار ${r.karat}`) : ("ctaEn" in r && r.ctaEn ? r.ctaEn : `Shop ${r.karat}K`)}
                   </Link>
                 </td>
               </tr>
@@ -171,10 +174,12 @@ export default async function PricesPage({
               <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مسار سعر عيار 21 الحقيقي" : "21K Real Rate Trend"}</h2>
               <span className="text-xs text-muted">{isAr ? "لا نملأ فجوات البيانات بأسعار مختلقة" : "No fabricated gap interpolation"}</span>
             </div>
-            {history.length > 1 ? (
+            {history.length > 1 && first ? (
               <span className="badge badge-emerald tabular">
                 <TrendingUp size={13} />
                 {changeMinor >= 0 ? "+" : ""}{formatMoney(changeMinor, locale, market.currency)}
+                {first.sell_21_minor > 0 ? ` (${changeMinor >= 0 ? "+" : ""}${((changeMinor / first.sell_21_minor) * 100).toFixed(2)}%)` : ""}
+                {" "}{isAr ? `منذ ${formatMarketTime(first.recorded_at, locale, market.timezone)}` : `since ${formatMarketTime(first.recorded_at, locale, market.timezone)}`}
               </span>
             ) : null}
           </div>
@@ -251,6 +256,33 @@ export default async function PricesPage({
             <PriceAlertForm locale={locale} current21Egp={Math.round(rate.sell_21_minor / 100)} />
           </div>
         </div>
+      </div>
+
+
+      {showNumbers && <PriceDiscovery items={discoveryItems} marketCode={market.code} locale={locale} />}
+
+      {/* EG-074: global gap stays hidden without a licensed, time-synced ounce + FX source */}
+      <div className="panel-ivory mb-6">
+        <h2 style={{ fontSize: "1.1rem", marginBottom: 6 }}>{isAr ? "الفجوة مع السعر العالمي" : "Gap vs global price"}</h2>
+        <p className="text-sm text-secondary" style={{ margin: 0 }}>
+          {isAr
+            ? "لا نعرض رقم فجوة عالمية حاليًا، لأن حسابها الصحيح يحتاج سعر أونصة وسعر صرف مرخصين ومتزامنين زمنيًا وبنفس اتجاه المعاملة، وهو غير متوفر لدينا الآن. أي رقم بدون ذلك هيبقى مضلل، فبنخفيه بدل ما نخترعه. الفرق بين سعر شراء المحل وبيعه ظاهر في الجدول أعلاه وهو شيء مختلف عن الفجوة العالمية."
+            : "We do not show a global-gap figure right now: a correct one needs licensed, time-synced ounce and FX rates in the same transaction direction, which we do not currently have. Rather than invent a number, we hide it. The store buy/sell spread in the table above is a different thing."}
+        </p>
+      </div>
+
+      {/* EG-079: only evidence-backed trust items; no unverified insurance/return badges */}
+      <div className="panel mb-6">
+        <h2 style={{ fontSize: "1.1rem", marginBottom: 8 }}>{isAr ? "ثقة تقدر تتحقق منها بنفسك" : "Trust you can verify yourself"}</h2>
+        <div className="flex gap-2 flex-wrap">
+          <Link href={`${base}/pricing-methodology`} className="btn btn-outline btn-sm">{isAr ? "فاتورة مفصلة: منهجية التسعير" : "Itemized invoice: pricing methodology"}</Link>
+          <Link href={`${base}/certificates/verify`} className="btn btn-outline btn-sm">{isAr ? "تحقق من شهادة قطعة" : "Verify a piece certificate"}</Link>
+          <Link href={`${base}/track`} className="btn btn-outline btn-sm">{isAr ? "تتبع طلبك" : "Track your order"}</Link>
+          <Link href={`${base}/contact`} className="btn btn-outline btn-sm">{isAr ? "تواصل مع الفرع" : "Contact the branch"}</Link>
+        </div>
+        <p className="text-xs text-muted mt-3" style={{ marginBottom: 0 }}>
+          {isAr ? "لا نعرض شارات تأمين أو استرجاع قبل اعتماد وثائقها رسميًا من إدارة الفرع." : "We do not display insurance or returns badges before their documents are officially approved by branch management."}
+        </p>
       </div>
 
       {/* Buy bullion CTA */}

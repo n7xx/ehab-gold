@@ -112,3 +112,73 @@ export function rateFreshness(rate: RateLike): RateFreshness {
   if (!isRealGoldRate(rate)) return "demo";
   return rate.status === "live" ? "live" : rate.status;
 }
+
+/**
+ * Conversion-critical price state system (EG-058). Every surface derives its
+ * state from the same snapshot through these helpers instead of inventing
+ * its own stale/demo checks, so cart, checkout, compare and calculator can
+ * never disagree about whether a price may be quoted.
+ */
+export type PriceState =
+  | "fresh"
+  | "refreshing"
+  | "stale"
+  | "unavailable"
+  | "changed"
+  | "quote_active"
+  | "expired"
+  | "pending"
+  | "confirmed";
+
+export interface RateQuoteGate {
+  /** True only for a fresh real rate or the labelled sandbox fixture. */
+  canQuote: boolean;
+  state: Extract<PriceState, "fresh" | "stale" | "unavailable">;
+  reasonCode: "OK" | "RATE_STALE" | "RATE_PAUSED" | "RATE_UNAVAILABLE";
+}
+
+export function rateQuoteGate(rate: RateLike): RateQuoteGate {
+  if (isSandboxRateSource(rate.source_name)) {
+    return { canQuote: true, state: "fresh", reasonCode: "OK" };
+  }
+  if (!isRealGoldRate(rate)) {
+    return { canQuote: false, state: "unavailable", reasonCode: "RATE_UNAVAILABLE" };
+  }
+  if (rate.status === "paused") {
+    return { canQuote: false, state: "stale", reasonCode: "RATE_PAUSED" };
+  }
+  if (rate.status !== "live") {
+    return { canQuote: false, state: "stale", reasonCode: "RATE_STALE" };
+  }
+  return { canQuote: true, state: "fresh", reasonCode: "OK" };
+}
+
+/** Honest bilingual label shown next to every price (EG-018), never only in a ticker. */
+export function rateStatusLabel(
+  freshness: RateFreshness,
+  locale: "ar" | "en",
+): string {
+  const ar = locale === "ar";
+  switch (freshness) {
+    case "live":
+      return ar ? "سعر السوق الحالي" : "Current market rate";
+    case "stale":
+      return ar ? "آخر سعر معروف — جار تحديث السوق" : "Last known rate — market refreshing";
+    case "paused":
+      return ar ? "التسعير متوقف مؤقتًا — آخر سعر معروف" : "Pricing paused — last known rate";
+    case "sandbox":
+      return ar ? "سعر اختبار Sandbox" : "Sandbox test rate";
+    default:
+      return ar ? "السعر غير متاح حاليًا" : "Rate currently unavailable";
+  }
+}
+
+/** Quote lifecycle state from its server expiry; refresh never extends it. */
+export function quotePriceState(
+  expiresAt: string | null | undefined,
+  now = Date.now(),
+): Extract<PriceState, "quote_active" | "expired"> {
+  if (!expiresAt) return "expired";
+  const t = new Date(expiresAt).getTime();
+  return Number.isNaN(t) || t <= now ? "expired" : "quote_active";
+}

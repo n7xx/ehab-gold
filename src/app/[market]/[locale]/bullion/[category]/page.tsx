@@ -37,6 +37,7 @@ export default async function BullionCategoryPage({
 
   return (
     <CatalogClient
+      key={category}
       items={res.items}
       total={res.total}
       page={res.page}

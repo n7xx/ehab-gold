@@ -77,6 +77,11 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
   const base = `/${mCode}/${locale}`;
   const Arrow = isAr ? ArrowLeft : ArrowRight;
 
+  const reloadCart = async () => {
+    const res = await fetch("/api/v1/cart", { cache: "no-store" });
+    if (res.ok) setCart(await res.json());
+  };
+
   const updateQty = async (lineId: string, quantity: number) => {
     setBusy(true);
     try {
@@ -185,7 +190,11 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
                       {isAr ? line.variantLabelAr : line.variantLabelEn} • {line.karat}K • <bdi className="tabular">{formatGrams(line.billableMicroGrams, locale)}</bdi>
                     </div>
                     <div className="text-xs text-emerald mt-1">{isAr ? line.branchNameAr : line.branchNameEn}</div>
-                    <div className="tabular font-bold text-gold mt-1">{formatMoney(line.priceMinor, locale)}</div>
+                    {cart.quoteError ? (
+                      <div className="text-sm mt-1">{isAr ? "آخر سعر معروف — غير قابل للتثبيت الآن" : "Last known price — not lockable now"}</div>
+                    ) : (
+                      <div className="tabular font-bold text-gold mt-1">{formatMoney(line.priceMinor, locale)}</div>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -193,7 +202,7 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
                     <div className="flex items-center gap-2">
                       <button type="button" className="btn btn-outline btn-sm" disabled={busy || line.quantity <= 1} onClick={() => updateQty(line.lineId, line.quantity - 1)}>−</button>
                       <span className="tabular font-bold">{line.quantity}</span>
-                      <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => updateQty(line.lineId, line.quantity + 1)}>+</button>
+                      <button type="button" className="btn btn-outline btn-sm" disabled={busy || line.quantity >= line.maxQty} aria-label={isAr ? "زيادة الكمية" : "Increase quantity"} onClick={() => updateQty(line.lineId, line.quantity + 1)}>+</button>
                     </div>
                   )}
                   <button type="button" className="btn btn-outline btn-sm" aria-label={isAr ? "حذف" : "Remove"} onClick={() => removeLine(line.lineId)}>
@@ -243,13 +252,28 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
             )}
 
             <div className="flex-col gap-2">
-              <Link href={`${base}/checkout`} className="btn btn-primary btn-lg w-full">
-                {isAr ? "كمّل الشراء وتثبيت السعر" : "Proceed to Checkout"}
-                <Arrow size={17} />
-              </Link>
-              <Link href={`${base}/book?service=piece_tryon`} className="btn btn-outline w-full">
+              {cart.quoteError ? (
+                <>
+                  {/* EG-002: stale/unavailable pricing must not lead into a
+                      checkout that can issue a quote. Retry or visit. */}
+                  <button type="button" className="btn btn-primary btn-lg w-full" disabled={busy} onClick={reloadCart}>
+                    {isAr ? "إعادة محاولة تحديث السعر" : "Retry price update"}
+                  </button>
+                  <p className="text-xs text-muted">
+                    {isAr
+                      ? "إتمام الشراء متوقف حتى يصل سعر سوق حديث قابل للتثبيت. سلتك محفوظة."
+                      : "Checkout is paused until a fresh lockable market rate arrives. Your bag is preserved."}
+                  </p>
+                </>
+              ) : (
+                <Link href={`${base}/checkout`} className="btn btn-primary btn-lg w-full">
+                  {isAr ? "كمّل الشراء وتثبيت السعر" : "Proceed to Checkout"}
+                  <Arrow size={17} />
+                </Link>
+              )}
+              <Link href={`${base}/book?service=general_visit`} className="btn btn-outline w-full">
                 <Calendar size={16} />
-                {isAr ? "احجز تجربة في فرع السيوف" : "Book Showroom Try-On"}
+                {isAr ? "احجز زيارة في فرع السيوف" : "Book a Showroom Visit"}
               </Link>
             </div>
           </aside>

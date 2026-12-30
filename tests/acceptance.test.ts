@@ -4,7 +4,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateQuote, calculatePartialRefundMinor } from "../src/lib/pricing";
+import { calculateQuote, calculatePartialRefundMinor, calculatePricingExample, validateBudgetRange, validateCalculatorField } from "../src/lib/pricing";
+import { rateQuoteGate, quotePriceState } from "../src/lib/gold-rate";
 import { parseSmartSearchQuery, parseDecimalInput } from "../src/lib/arabic";
 import { runSeed } from "../src/lib/seed";
 import { getDb, newId, nowIso, releaseExpiredHolds, toPlain } from "../src/lib/db";
@@ -284,16 +285,16 @@ test("14 & 17. Duplicate payment webhook is idempotent & late payment conflict e
 test("18, 19 & 22. Slot capacity collision, safe reschedule rollback, and single-use deposit", () => {
   const date = "2026-12-31";
   // El-Seyouf capacity = 3
-  const b1 = createBookingAtomic({ ownerToken: "t1", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "A", contactPhone: "+20101", attendees: 1 });
-  const b2 = createBookingAtomic({ ownerToken: "t2", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "B", contactPhone: "+20102", attendees: 1 });
-  const b3 = createBookingAtomic({ ownerToken: "t3", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "C", contactPhone: "+20103", attendees: 1 });
-  const b4 = createBookingAtomic({ ownerToken: "t4", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "D", contactPhone: "+20104", attendees: 1 });
+  const b1 = createBookingAtomic({ ownerToken: "t1", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "Guest A", contactPhone: "+201012345671", attendees: 1 });
+  const b2 = createBookingAtomic({ ownerToken: "t2", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "Guest B", contactPhone: "+201012345672", attendees: 1 });
+  const b3 = createBookingAtomic({ ownerToken: "t3", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "Guest C", contactPhone: "+201012345673", attendees: 1 });
+  const b4 = createBookingAtomic({ ownerToken: "t4", branchId: "seyouf", serviceType: "general_visit", slotDate: date, slotTime: "15:00", contactName: "Guest D", contactPhone: "+201012345674", attendees: 1 });
   assert.equal(b1.ok && b2.ok && b3.ok, true);
   assert.equal(b4.ok, false);
   if (!b4.ok) assert.equal(b4.code, "SLOT_TAKEN");
 
   // Safe reschedule to full slot keeps original intact!
-  const bOther = createBookingAtomic({ ownerToken: "t5", branchId: "seyouf", serviceType: "deposit_hold", slotDate: date, slotTime: "16:00", contactName: "E", contactPhone: "+20105", attendees: 1 });
+  const bOther = createBookingAtomic({ ownerToken: "t5", branchId: "seyouf", serviceType: "deposit_hold", slotDate: date, slotTime: "16:00", contactName: "Guest E", contactPhone: "+201012345675", attendees: 1, items: [{ productId: "prod_pricing_ring", variantId: "var_pr_17" }] });
   assert.equal(bOther.ok, true);
   if (bOther.ok) {
     const failResch = rescheduleBookingAtomic({ bookingId: bOther.id, newDate: date, newTime: "15:00" });
@@ -448,4 +449,107 @@ test("31. Real Egyptian rates only: demo history excluded, production demo quote
     db.prepare("UPDATE rate_snapshots SET is_active = 1 WHERE id = 'rate_active_demo'").run();
     db.prepare("DELETE FROM rate_snapshots WHERE id LIKE 'rate_test_%'").run();
   }
+});
+
+test("32. Batch A EG-003: shared pricing example matches home and methodology at both rates", () => {
+  assert.equal(calculatePricingExample(555000).payableMinor, 2940000); // 29,400 EGP at 5,550/g
+  assert.equal(calculatePricingExample(400000).payableMinor, 2165000); // 21,650 EGP hypothetical
+  assert.equal(calculatePricingExample(555000).discountTotalMinor, 10000);
+});
+
+test("33. Batch A EG-005/EG-010: budget range and calculator validation", () => {
+  const bad = validateBudgetRange(30000, 10000);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error, "min_above_max");
+  assert.equal(validateBudgetRange(10000, 30000).ok, true);
+  assert.equal(validateBudgetRange(-1, 30000).error, "negative");
+  assert.equal(validateBudgetRange(null, 30000).error, "not_a_number");
+  assert.equal(validateCalculatorField("٢٫٥", parseDecimalInput("٢٫٥")), null);
+  assert.equal(validateCalculatorField("-5", parseDecimalInput("-5")), "negative");
+  assert.equal(validateCalculatorField("abc", parseDecimalInput("abc")), "not_a_number");
+  assert.equal(validateCalculatorField("", null), "required");
+  assert.equal(validateCalculatorField("0", 0), "zero");
+  assert.equal(validateCalculatorField("0", 0, { allowZero: true }), null);
+});
+
+test("34. Batch A EG-002/EG-058: quote gate states and expiry", () => {
+  const base = { recorded_at: new Date().toISOString() };
+  assert.equal(rateQuoteGate({ ...base, source_name: "gramaty", status: "live" }).canQuote, true);
+  assert.equal(rateQuoteGate({ ...base, source_name: "gramaty", status: "stale" }).canQuote, false);
+  assert.equal(rateQuoteGate({ ...base, source_name: "gramaty", status: "paused" }).reasonCode, "RATE_PAUSED");
+  assert.equal(rateQuoteGate({ ...base, source_name: "demo-placeholder", status: "demo" }).state, "unavailable");
+  assert.equal(rateQuoteGate({ ...base, source_name: "sandbox-fixture", status: "live" }).canQuote, true);
+  assert.equal(quotePriceState(new Date(Date.now() + 60000).toISOString()), "quote_active");
+  assert.equal(quotePriceState(new Date(Date.now() - 1000).toISOString()), "expired");
+});
+
+test("35. Batch A pricing: discount allocation never goes negative and sums exactly", () => {
+  const lines = Array.from({ length: 10 }, (_, i) => ({
+    lineKey: `l${i}`, productId: "p", variantId: "v", titleAr: "x", titleEn: "x",
+    karat: 21, quantity: 1, grossMicroGrams: 1000, nonGoldMicroGrams: 0,
+    rateSellPerGramMinor: 400000, workmanshipType: "per_unit" as const,
+    workmanshipValue: 10, stonesMinor: 0,
+  }));
+  const q = calculateQuote({
+    currency: "EGP", lines,
+    coupon: { code: "FIVE", scope: "workmanship", discountType: "fixed_minor", value: 5 },
+  });
+  assert.equal(q.discountTotalMinor, 5);
+  assert.ok(q.lines.every((l) => l.discountMinor >= 0 && l.discountMinor <= l.eligibleDiscountBaseMinor));
+  assert.equal(q.lines.reduce((a, l) => a + l.discountMinor, 0), 5);
+});
+
+test("36. Batch A EG-006: bridal low budget is honest, never within-budget", () => {
+  const suggestions = generateBridalSuggestions({
+    budgetMinor: 100000, // 1,000 EGP
+    priorities: ["bands", "rings", "necklaces", "earrings", "bracelets"],
+  });
+  for (const sg of suggestions) {
+    assert.equal(sg.withinBudget, false);
+    assert.ok(sg.items.length === 0 || sg.overByMinor > 0 || !sg.isComplete);
+    assert.ok(!sg.reasonEn.includes("within your budget target"));
+    assert.ok(sg.minimumBudgetMinor > 100000);
+  }
+});
+
+test("37. Batch A EG-007/EG-001: variant description and snapshot identity", () => {
+  const detail = getProductDetail("solitaire-classic-sample");
+  assert.ok(detail);
+  const grosses = new Set(detail.variants.map((v) => v.grossMicroGrams));
+  if (grosses.size > 1) {
+    assert.ok(!detail.product.descriptionAr.includes("5.20"));
+    assert.ok(!detail.product.descriptionEn.includes("5.20"));
+  }
+  const catalog = queryCatalog({ limit: 3 });
+  assert.ok(catalog.items.every((i) => i.rateSnapshotId === catalog.rateSnapshotId));
+  assert.equal(detail.rate.id, catalog.rateSnapshotId);
+});
+
+test("38. Batch A EG-009: piece booking without a piece is rejected server-side", () => {
+  const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const noPiece = createBookingAtomic({
+    ownerToken: "batch_a_no_piece", branchId: "seyouf", serviceType: "piece_tryon",
+    slotDate: date, slotTime: "12:00", contactName: "Guest Test", contactPhone: "+201012345678", attendees: 1,
+  });
+  assert.equal(noPiece.ok, false);
+  if (!noPiece.ok) assert.equal(noPiece.code, "BOOKING_ITEM_REQUIRED");
+  const wrongVariant = createBookingAtomic({
+    ownerToken: "batch_a_wrong_var", branchId: "seyouf", serviceType: "piece_tryon",
+    slotDate: date, slotTime: "12:00", contactName: "Guest Test", contactPhone: "+201012345678", attendees: 1,
+    items: [{ productId: "prod_pricing_ring", variantId: "var_does_not_exist" }],
+  });
+  assert.equal(wrongVariant.ok, false);
+  if (!wrongVariant.ok) assert.equal(wrongVariant.code, "BOOKING_VARIANT_MISMATCH");
+});
+
+test("39. Batch A quote guards: empty items and invalid quantity rejected", () => {
+  const empty = createQuoteForLines({ ownerToken: "batch_a_empty", items: [] });
+  assert.equal(empty.ok, false);
+  if (!empty.ok) assert.equal(empty.code, "EMPTY_QUOTE");
+  const badQty = createQuoteForLines({
+    ownerToken: "batch_a_qty",
+    items: [{ productId: "prod_pricing_ring", variantId: "var_pr_17", quantity: 0 }],
+  });
+  assert.equal(badQty.ok, false);
+  if (!badQty.ok) assert.equal(badQty.code, "INVALID_QUANTITY");
 });

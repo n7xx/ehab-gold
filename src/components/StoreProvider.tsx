@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 const CartDrawer = dynamic(() => import("./CartDrawer").then((m) => m.CartDrawer), { ssr: false });
 
 export interface WishlistItemLocal {
@@ -13,6 +14,8 @@ export interface WishlistItemLocal {
   karat: number;
   priceMinor: number;
   listName: string;
+  /** When the displayed price was captured (EG-018). */
+  savedAt?: string;
 }
 
 export interface ToastMsg {
@@ -28,6 +31,8 @@ interface StoreContextValue {
   toggleWishlist: (item: Omit<WishlistItemLocal, "listName">, listName?: string) => void;
   isInWishlist: (productId: string) => boolean;
   compareIds: string[];
+  /** False until localStorage compare/wishlist have been read (EG-004). */
+  storeHydrated: boolean;
   toggleCompare: (productId: string, label?: string) => void;
   clearCompare: () => void;
   toast: (text: string, tone?: ToastMsg["tone"]) => void;
@@ -43,8 +48,24 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
   const [cartCount, setCartCount] = useState(0);
   const [wishlist, setWishlist] = useState<WishlistItemLocal[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [storeHydrated, setStoreHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const pathname = usePathname();
+  const firstPathRef = React.useRef(true);
+
+  // EG-012: entering a product page starts at the top with focus on its
+  // H1. List pages are untouched so Back restores filters/scroll there.
+  useEffect(() => {
+    if (firstPathRef.current) { firstPathRef.current = false; return; }
+    if (!pathname || !pathname.includes("/products/")) return;
+    window.scrollTo(0, 0);
+    const h1 = document.querySelector<HTMLElement>("h1");
+    if (h1) {
+      if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
+      h1.focus({ preventScroll: true });
+    }
+  }, [pathname]);
 
   const toast = useCallback((text: string, tone: ToastMsg["tone"] = "success") => {
     const id = `${Date.now()}_${Math.random()}`;
@@ -72,18 +93,37 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
       .then(async (res) => (res.ok ? res.json() : null))
       .then((data) => { if (!cancelled && data) setCartCount(data.count ?? 0); })
       .catch(() => {});
-    Promise.resolve().then(() => {
-      if (cancelled) return;
+    const readStored = () => {
       try {
         const savedWl = localStorage.getItem(WL_KEY);
-        if (savedWl) setWishlist(JSON.parse(savedWl));
+        if (savedWl) {
+          const parsed = JSON.parse(savedWl);
+          if (Array.isArray(parsed)) {
+            setWishlist(parsed.filter((x) => x && typeof x.productId === "string" && typeof x.slug === "string"));
+          }
+        }
         const savedCmp = localStorage.getItem(CMP_KEY);
-        if (savedCmp) setCompareIds(JSON.parse(savedCmp));
+        if (savedCmp) {
+          const parsed = JSON.parse(savedCmp);
+          if (Array.isArray(parsed)) {
+            // Dedupe, drop non-strings, cap at the compare limit so a
+            // corrupted or legacy value can never render a false empty
+            // compare page while the badge shows items (EG-004).
+            setCompareIds([...new Set(parsed.filter((x) => typeof x === "string" && x.length > 0))].slice(0, 4));
+          }
+        }
       } catch {
         // ignore storage errors
+      } finally {
+        if (!cancelled) setStoreHydrated(true);
       }
-    });
-    return () => { cancelled = true; };
+    };
+    Promise.resolve().then(() => { if (!cancelled) readStored(); });
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CMP_KEY || e.key === WL_KEY) readStored();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => { cancelled = true; window.removeEventListener("storage", onStorage); };
   }, []);
 
   const toggleWishlist = useCallback(
@@ -92,7 +132,7 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
         const exists = prev.some((x) => x.productId === item.productId);
         const next = exists
           ? prev.filter((x) => x.productId !== item.productId)
-          : [{ ...item, listName }, ...prev];
+          : [{ ...item, listName, savedAt: new Date().toISOString() }, ...prev];
         try {
           localStorage.setItem(WL_KEY, JSON.stringify(next));
         } catch {
@@ -152,7 +192,7 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
 
   return (
     <StoreContext.Provider
-      value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, toggleCompare, clearCompare, toast, openCart: () => setCartOpen(true) }}
+      value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, storeHydrated, toggleCompare, clearCompare, toast, openCart: () => setCartOpen(true) }}
     >
       {children}
       {cartOpen && <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} locale={locale} onChanged={refreshCart} />}
@@ -177,6 +217,7 @@ export function useStore() {
       toggleWishlist: () => {},
       isInWishlist: () => false,
       compareIds: [],
+      storeHydrated: false,
       toggleCompare: () => {},
       clearCompare: () => {},
       toast: () => {},

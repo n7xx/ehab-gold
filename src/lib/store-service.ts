@@ -19,6 +19,7 @@ import {
   isRealGoldRate,
   isSandboxRateSource,
   rateFreshness,
+  rateQuoteGate,
   type GoldPriceSourceMeta,
 } from "./gold-rate";
 import { isInternalTestProduct } from "./presentation";
@@ -123,6 +124,8 @@ export interface CatalogItemView {
   /** Freshness of the rate behind this price: live | stale | paused | demo | sandbox */
   rateStatus: string;
   rateSource: string;
+  /** Identity of the single snapshot behind this price (EG-001/EG-070). */
+  rateSnapshotId: string;
 }
 
 export function getSetting<T>(key: string, fallback: T): T {
@@ -532,6 +535,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
       rateTimestamp: rate.recorded_at,
       rateStatus: rateFreshness(rate),
       rateSource: rate.source_name,
+      rateSnapshotId: rate.id,
     });
   }
 
@@ -565,6 +569,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     rateStatus: rateFreshness(rate),
     rateSource: rate.source_name,
     rateTimestamp: rate.recorded_at,
+    rateSnapshotId: rate.id,
     currency: "EGP" as const,
   };
 }
@@ -722,6 +727,18 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
     // ignore
   }
 
+  // EG-007: a static description naming one variant's gross weight goes
+  // stale the moment another size/color is selected. When variants differ
+  // in gross weight, drop the embedded weight claim; the specs table and
+  // price breakdown always show the selected variant's exact weights.
+  const distinctGross = new Set(variants.map((v) => v.grossMicroGrams));
+  const stripWeightClaim = (text: string) =>
+    distinctGross.size > 1
+      ? text
+          .replace(/\s*بوزن إجمالي [\d.]+ جم \(منها [\d.]+ جم فصوص مستبعدة من وزن الذهب القابل للتسعير\)\./, ".")
+          .replace(/\s*weighing [\d.]+g gross \([\d.]+g non-gold stones excluded from billable metal\)\./, ".")
+      : text;
+
   return {
     product: {
       id: prod.id,
@@ -730,8 +747,8 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
       categorySlug: prod.category_slug,
       nameAr: prod.name_ar,
       nameEn: prod.name_en,
-      descriptionAr: prod.description_ar,
-      descriptionEn: prod.description_en,
+      descriptionAr: stripWeightClaim(prod.description_ar),
+      descriptionEn: stripWeightClaim(prod.description_en),
       karat: prod.karat,
       color: prod.color,
       pieceCount: prod.piece_count,
@@ -829,12 +846,27 @@ export function createQuoteForLines(params: {
 }): { ok: true; quoteId: string; expiresAt: string; calculation: QuoteCalculation; rateSnapshotId: string } | { ok: false; code: string; status: number; messageAr: string; messageEn: string } {
   const db = getDb();
   const rate = getActiveRateSnapshot();
+  if (!params.items || params.items.length === 0) {
+    return {
+      ok: false, code: "EMPTY_QUOTE", status: 422,
+      messageAr: "اختر قطعة واحدة على الأقل قبل إصدار عرض السعر.",
+      messageEn: "Select at least one piece before issuing a quote.",
+    };
+  }
+  for (const item of params.items) {
+    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 50) {
+      return {
+        ok: false, code: "INVALID_QUANTITY", status: 422,
+        messageAr: "الكمية المطلوبة غير صالحة.",
+        messageEn: "The requested quantity is invalid.",
+      };
+    }
+  }
   // Production quotes need a real, fresh Egyptian rate. Demo placeholders
   // never quote in production; the isolated Sandbox Preview fixture does.
-  const demoBlocked =
-    !isRealGoldRate(rate) &&
-    !isSandboxRateSource(rate.source_name) &&
-    process.env.NODE_ENV === "production";
+  // Local development keeps deterministic demo math for tests only.
+  const gate = rateQuoteGate(rate);
+  const demoBlocked = !gate.canQuote && process.env.NODE_ENV === "production";
   if (rate.status === "paused" || rate.status === "stale" || demoBlocked) {
     return {
       ok: false,
@@ -912,6 +944,13 @@ export function createQuoteForLines(params: {
         };
       }
       requestedUnits.push(unit.id);
+    }
+    if (getRateSellForKarat(rate, variant.karat) <= 0) {
+      return {
+        ok: false, code: "RATE_STALE", status: 409,
+        messageAr: "السعر الحي غير متاح حاليًا. يمكنك التصفح وحجز موعد زيارة دون إصدار عرض مالي جديد.",
+        messageEn: "Live Egyptian pricing is unavailable. Browsing and appointment booking remain available.",
+      };
     }
     pricingLines.push(
       buildPricingInputFromRows(prod, variant, unit, rate, item.quantity, getSetting<number>("engraving_fee_minor", 0))
@@ -1318,17 +1357,44 @@ export function generateBridalSuggestions(params: {
       gramsByKarat[p.karat] = (gramsByKarat[p.karat] ?? 0) + p.billableMicroGrams;
     }
 
+    // EG-006: never claim "within budget" for an empty, partial or
+    // over-budget suite (e.g. a 1,000 EGP budget, or pinned pieces that
+    // alone exceed the ceiling). The reason must match the numbers.
+    const withinBudget = picked.length > 0 && totalMinor <= params.budgetMinor;
+    const isComplete = picked.length >= params.priorities.length;
+    const overByMinor = Math.max(0, totalMinor - params.budgetMinor);
+    const cheapestCompleteMinor = params.priorities.reduce((sum, cat) => {
+      const pool = byCat(cat);
+      return pool.length ? sum + Math.min(...pool.map((i) => i.priceMinor)) : sum;
+    }, 0);
+    let reasonAr = st.reasonAr;
+    let reasonEn = st.reasonEn;
+    if (picked.length === 0) {
+      reasonAr = "لا توجد تشكيلة ضمن السقف الحالي. ارفعي الميزانية أو قللي القطع الأساسية.";
+      reasonEn = "No suite fits the current ceiling. Raise the budget or reduce the essential pieces.";
+    } else if (overByMinor > 0) {
+      reasonAr = "هذه التشكيلة تتجاوز الميزانية الحالية بسبب قطعة مثبّتة أو مختارة. بدّلي قطعة للعودة للسقف.";
+      reasonEn = "This suite exceeds the current budget because of a pinned or selected piece. Swap a piece to return under the ceiling.";
+    } else if (!isComplete) {
+      reasonAr = "تشكيلة جزئية ضمن السقف: بعض القطع الأساسية لا تدخل في الميزانية الحالية.";
+      reasonEn = "Partial suite within the ceiling: some essential pieces do not fit the current budget.";
+    }
+
     return {
       key: st.key,
       titleAr: st.titleAr,
       titleEn: st.titleEn,
-      reasonAr: st.reasonAr,
-      reasonEn: st.reasonEn,
+      reasonAr,
+      reasonEn,
       items: picked,
       totalMinor,
       remainingMinor: params.budgetMinor - totalMinor,
       workmanshipMinor,
       gramsByKarat,
+      withinBudget,
+      isComplete,
+      overByMinor,
+      minimumBudgetMinor: cheapestCompleteMinor,
     };
   });
 }
@@ -1451,6 +1517,48 @@ export function createBookingAtomic(params: {
   notes?: string;
   items?: Array<{ productId: string; variantId?: string; unitId?: string; titleAr?: string }>;
 }) {
+  // EG-009: a piece try-on or deposit hold without an identified piece is
+  // an ambiguous booking. Validate context server-side, not only in UI.
+  const needsPiece = params.serviceType === "piece_tryon" || params.serviceType === "deposit_hold";
+  if (needsPiece && (!params.items || params.items.length === 0 || !params.items[0].productId)) {
+    return {
+      ok: false as const, code: "BOOKING_ITEM_REQUIRED",
+      messageAr: "اختر القطعة أولًا حتى نجهزها لك في الموعد، أو اختر زيارة عامة.",
+      messageEn: "Choose the piece first so we can prepare it, or pick a general visit.",
+    };
+  }
+  if (params.items && params.items.length > 0) {
+    const db = getDb();
+    for (const item of params.items) {
+      const prod = toPlain<{ id: string }>(db.prepare("SELECT id FROM products WHERE id = ?").get(item.productId));
+      if (!prod) {
+        return {
+          ok: false as const, code: "BOOKING_ITEM_NOT_FOUND",
+          messageAr: "القطعة المختارة غير موجودة في الكتالوج الحالي.",
+          messageEn: "The selected piece is not in the current catalog.",
+        };
+      }
+      if (item.variantId) {
+        const variant = toPlain<{ id: string; product_id: string }>(
+          db.prepare("SELECT id, product_id FROM variants WHERE id = ?").get(item.variantId)
+        );
+        if (!variant || variant.product_id !== item.productId) {
+          return {
+            ok: false as const, code: "BOOKING_VARIANT_MISMATCH",
+            messageAr: "المقاس أو اللون المختار لا يخص هذه القطعة.",
+            messageEn: "The selected size or color does not belong to this piece.",
+          };
+        }
+      }
+    }
+  }
+  if (params.contactName.trim().length < 2 || params.contactPhone.replace(/[^\d+]/g, "").length < 10) {
+    return {
+      ok: false as const, code: "BOOKING_CONTACT_INVALID",
+      messageAr: "اكتب الاسم الكامل ورقم هاتف صحيح بكود الدولة.",
+      messageEn: "Enter your full name and a valid phone with country code.",
+    };
+  }
   return withTx((tx) => {
     const branch = toPlain<{ id: string; slot_capacity: number }>(
       tx.prepare("SELECT id, slot_capacity FROM branches WHERE id = ? OR slug = ?").get(params.branchId, params.branchId)

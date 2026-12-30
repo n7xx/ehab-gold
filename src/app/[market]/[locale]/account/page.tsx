@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { User, LogOut, Package, Calendar, Sparkles } from "lucide-react";
 import { formatMoney, type Locale, type MarketCode } from "@/lib/format";
+import { saveBudgetAlerts, useBudgetAlerts } from "@/components/PriceAlertForm";
 
 export default function AccountPage({ params }: { params: Promise<{ market: string; locale: string }> }) {
   const [mCode, setMCode] = useState<MarketCode>("eg");
@@ -19,6 +20,8 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
   const [authErr, setAuthErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<"orders" | "bookings" | "sets" | "alerts">("orders");
+  const alerts = useBudgetAlerts();
 
   useEffect(() => {
     params.then((p) => {
@@ -107,10 +110,20 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
           </div>
           <form onSubmit={login} className="flex-col gap-3">
             {authMode === "register" && (
-              <input className="input" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={isAr ? "الاسم الكامل" : "Full name"} aria-label={isAr ? "الاسم الكامل" : "Full name"} />
+              <div className="field">
+                <label className="field-label" htmlFor="account-name">{isAr ? "الاسم الكامل" : "Full name"}</label>
+                <input id="account-name" className="input" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              </div>
             )}
-            <input className="input" dir="ltr" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
-            <input className="input" dir="ltr" type="password" autoComplete={authMode === "register" ? "new-password" : "current-password"} required minLength={authMode === "register" ? 10 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+            <div className="field">
+              <label className="field-label" htmlFor="account-email">{isAr ? "البريد الإلكتروني" : "Email"}</label>
+              <input id="account-email" className="input" dir="ltr" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="account-password">{isAr ? "كلمة المرور" : "Password"}</label>
+              <input id="account-password" className="input" dir="ltr" type="password" autoComplete={authMode === "register" ? "new-password" : "current-password"} required minLength={authMode === "register" ? 10 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="account-password-hint" />
+              <span id="account-password-hint" className="text-xs text-muted">{authMode === "register" ? (isAr ? "10 أحرف على الأقل." : "At least 10 characters.") : ""}</span>
+            </div>
             <button type="submit" className="btn btn-dark">{authMode === "register" ? (isAr ? "إنشاء الحساب" : "Create account") : (isAr ? "دخول" : "Sign In")}</button>
           </form>
           <p className="text-xs text-muted mt-3">
@@ -119,14 +132,59 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
         </div>
       )}
 
+      <div className="flex gap-2 flex-wrap mb-4" role="tablist" aria-label={isAr ? "أقسام حسابي" : "Account sections"}>
+        {([["orders", isAr ? `طلباتي (${orders.length})` : `Orders (${orders.length})`],
+           ["bookings", isAr ? `مواعيدي (${bookings.length})` : `Bookings (${bookings.length})`],
+           ["sets", isAr ? `شبكتي (${sets.length})` : `Suites (${sets.length})`],
+           ["alerts", isAr ? `متابعات الميزانية (${alerts.length})` : `Budget watches (${alerts.length})`]] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k}
+            className={`tab-pill ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "alerts" && (
+        <div className="panel mb-6">
+          <h2 style={{ fontSize: "1.15rem", marginBottom: 8 }}>{isAr ? "متابعات الميزانية المحفوظة" : "Saved budget watches"}</h2>
+          <p className="text-xs text-muted mb-3">
+            {isAr ? "محفوظة داخل حسابك/هذا المتصفح فقط؛ لا إرسال حقيقيًا مفعل حاليًا، والحالة تظهر هنا." : "Saved in your account/this browser only; no real sending is active yet."}
+          </p>
+          {alerts.length === 0 ? (
+            <p className="text-sm text-muted">
+              {isAr ? "لا متابعات بعد. " : "No watches yet. "}
+              <Link href={`${base}/prices`} className="btn-link">{isAr ? "ابدأ من صفحة الأسعار" : "Start from prices"}</Link>
+            </p>
+          ) : (
+            <div className="flex-col gap-2">
+              {alerts.map((a) => (
+                <div key={a.id} className="panel-ivory flex justify-between items-center gap-2 text-sm" style={{ padding: 12 }}>
+                  <div>
+                    <div className="font-bold">{a.label}</div>
+                    <span className="text-xs text-muted">
+                      {isAr ? "عند أو تحت" : "At or below"} <bdi className="tabular">{formatMoney(a.thresholdMinor, locale)}</bdi>
+                      {a.variantLabel ? ` • ${a.variantLabel}` : ""}
+                    </span>
+                  </div>
+                  <button type="button" className="btn btn-outline btn-sm"
+                    onClick={() => saveBudgetAlerts(alerts.filter((x) => x.id !== a.id))}>
+                    {isAr ? "إلغاء المتابعة" : "Stop watching"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
         {/* Orders */}
-        <div className="panel">
+        {tab === "orders" && (<div className="panel">
           <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem", marginBottom: 12 }}>
             <Package size={18} color="#79531D" /> {isAr ? `طلباتي (${orders.length})` : `Orders (${orders.length})`}
           </h2>
           {orders.length === 0 ? (
-            <p className="text-sm text-muted">{isAr ? "لا توجد طلبات مسجلة بهذه الجلسة بعد." : "No orders in this session yet."}</p>
+            <p className="text-sm text-muted">{isAr ? "لا توجد طلبات مسجلة بهذه الجلسة بعد. " : "No orders in this session yet. "}<Link href={`${base}/shop`} className="btn-link">{isAr ? "تصفح القطع" : "Browse pieces"}</Link></p>
           ) : (
             <div className="flex-col gap-2">
               {orders.map((o) => (
@@ -142,13 +200,14 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
           )}
         </div>
 
+        )}
         {/* Bookings */}
-        <div className="panel">
+        {tab === "bookings" && (<div className="panel">
           <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem", marginBottom: 12 }}>
             <Calendar size={18} color="#79531D" /> {isAr ? `مواعيدي (${bookings.length})` : `Bookings (${bookings.length})`}
           </h2>
           {bookings.length === 0 ? (
-            <p className="text-sm text-muted">{isAr ? "لا توجد حجوزات مواعيد بعد." : "No showroom bookings yet."}</p>
+            <p className="text-sm text-muted">{isAr ? "لا توجد حجوزات مواعيد بعد. " : "No showroom bookings yet. "}<Link href={`${base}/book`} className="btn-link">{isAr ? "احجز زيارة" : "Book a visit"}</Link></p>
           ) : (
             <div className="flex-col gap-2">
               {bookings.map((b) => (
@@ -164,13 +223,14 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
           )}
         </div>
 
+        )}
         {/* Saved Bridal Sets */}
-        <div className="panel">
+        {tab === "sets" && (<div className="panel">
           <h2 className="flex items-center gap-2" style={{ fontSize: "1.15rem", marginBottom: 12 }}>
             <Sparkles size={18} color="#79531D" /> {isAr ? `تشكيلات الشبكة المحفوظة (${sets.length})` : `Saved Suites (${sets.length})`}
           </h2>
           {sets.length === 0 ? (
-            <p className="text-sm text-muted">{isAr ? "لم تحفظي تشكيلة شبكة بعد." : "No saved bridal suites yet."}</p>
+            <p className="text-sm text-muted">{isAr ? "لم تحفظي تشكيلة شبكة بعد. " : "No saved bridal suites yet. "}<Link href={`${base}/bridal/builder`} className="btn-link">{isAr ? "كوّني شبكتك" : "Build your shabka"}</Link></p>
           ) : (
             <div className="flex-col gap-2">
               {sets.map((s) => (
@@ -183,7 +243,7 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
               ))}
             </div>
           )}
-        </div>
+        </div>)}
       </div>
     </div>
   );

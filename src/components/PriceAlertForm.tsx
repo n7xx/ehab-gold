@@ -1,56 +1,193 @@
 "use client";
 
-import React, { useState } from "react";
-import type { Locale } from "@/lib/format";
+import React, { useState, useSyncExternalStore } from "react";
+import { parseDecimalInput } from "@/lib/arabic";
+import { formatMoney, type Locale } from "@/lib/format";
 
-export function PriceAlertForm({ locale, current21Egp }: { locale: Locale; current21Egp: number }) {
+/**
+ * EG-073 budget alert. No messaging channel is approved yet, so alerts are
+ * saved locally in this browser / account view only. Nothing is sent.
+ */
+export interface BudgetAlert {
+  id: string;
+  targetType: "gram" | "product" | "bridal";
+  label: string;
+  variantLabel?: string;
+  thresholdMinor: number;
+  lastSeenMinor: number | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export const BUDGET_ALERTS_KEY = "eg-budget-alerts-v1";
+
+export function loadBudgetAlerts(): BudgetAlert[] {
+  try {
+    const raw = window.localStorage.getItem(BUDGET_ALERTS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as BudgetAlert[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+let alertsCache: BudgetAlert[] | null = null;
+
+export function saveBudgetAlerts(alerts: BudgetAlert[]) {
+  alertsCache = alerts;
+  try {
+    window.localStorage.setItem(BUDGET_ALERTS_KEY, JSON.stringify(alerts));
+    window.dispatchEvent(new Event("eg-budget-alerts-changed"));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+const EMPTY_ALERTS: BudgetAlert[] = [];
+
+/** Reactive view of locally saved budget watches (no server, no sending). */
+export function useBudgetAlerts(): BudgetAlert[] {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("eg-budget-alerts-changed", onChange);
+      window.addEventListener("storage", onChange);
+      return () => {
+        window.removeEventListener("eg-budget-alerts-changed", onChange);
+        window.removeEventListener("storage", onChange);
+      };
+    },
+    () => {
+      if (alertsCache === null) alertsCache = loadBudgetAlerts();
+      return alertsCache;
+    },
+    () => EMPTY_ALERTS
+  );
+}
+
+/** True only on the single crossing from above the threshold to at/below it. */
+export function alertCrossed(prevMinor: number | null, currentMinor: number, thresholdMinor: number): boolean {
+  return prevMinor !== null && prevMinor > thresholdMinor && currentMinor <= thresholdMinor;
+}
+
+export function PriceAlertForm({
+  locale,
+  current21Egp,
+  target,
+}: {
+  locale: Locale;
+  current21Egp?: number;
+  target?: {
+    type: "product" | "bridal";
+    label: string;
+    variantLabel?: string;
+    currentMinor: number;
+    defaultThresholdMinor?: number;
+  };
+}) {
   const isAr = locale === "ar";
   const [karat, setKarat] = useState(21);
-  const [threshold, setThreshold] = useState(String(current21Egp - 100));
-  const [contact, setContact] = useState("");
-  const [done, setDone] = useState(false);
+  const defaultEgp = target
+    ? Math.round((target.defaultThresholdMinor ?? target.currentMinor) / 100)
+    : Math.max(0, (current21Egp ?? 0) - 100);
+  const [threshold, setThreshold] = useState(String(defaultEgp));
+  const [consent, setConsent] = useState(false);
+  const saved = useBudgetAlerts();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, "");
 
-  const submit = async (e: React.FormEvent) => {
+  const label = target ? target.label : isAr ? `جرام عيار ${karat}` : `${karat}K gram`;
+
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/v1/alerts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: "price",
-        karat,
-        direction: "below",
-        thresholdEgp: Number(threshold),
-        contact,
-        channel: "whatsapp",
-      }),
-    });
-    if (res.ok) setDone(true);
+    setErr(null); setMsg(null);
+    const egp = parseDecimalInput(threshold);
+    if (egp === null || egp <= 0) {
+      setErr(isAr ? "اكتب حد ميزانية صحيح أكبر من صفر (يقبل ٣٠٠٠٠ أو 30000)." : "Enter a valid budget above zero.");
+      return;
+    }
+    if (!consent) {
+      setErr(isAr ? "لازم توافق على حفظ المتابعة محليًا أولًا." : "Please consent to saving the watch locally first.");
+      return;
+    }
+    const thresholdMinor = Math.round(egp * 100);
+    const currentMinor = target ? target.currentMinor : (current21Egp ?? 0) * 100;
+    const all = loadBudgetAlerts();
+    if (all.some((a) => a.active && a.label === label && a.variantLabel === target?.variantLabel && a.thresholdMinor === thresholdMinor)) {
+      setMsg(isAr ? "المتابعة دي محفوظة بالفعل بنفس الحد، مش هنكررها." : "This watch is already saved at the same threshold.");
+      return;
+    }
+    const alert: BudgetAlert = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      targetType: target ? target.type : "gram",
+      label,
+      variantLabel: target?.variantLabel,
+      thresholdMinor,
+      lastSeenMinor: currentMinor > 0 ? currentMinor : null,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    const next = [alert, ...all].slice(0, 30);
+    saveBudgetAlerts(next);
+    setMsg(
+      currentMinor > 0 && currentMinor <= thresholdMinor
+        ? isAr ? "محفوظة، وهي أصلًا داخل ميزانيتك دلوقتي. المتابعة داخل حسابك/هذا المتصفح فقط، لا رسائل تُرسل حاليًا."
+               : "Saved, and already within your budget. Account/this browser only; no messages are sent yet."
+        : isAr ? "تم حفظ المتابعة داخل حسابك/هذا المتصفح فقط. لا توجد قناة إرسال مفعلة، فلن تصلك رسالة الآن، وستظهر الحالة هنا وفي حسابك."
+               : "Watch saved in your account/this browser only. No sending channel is active, so no message will be sent."
+    );
   };
 
-  if (done) {
-    return (
-      <div className="callout callout-success text-xs">
-        {isAr
-          ? "تم تسجيل تنبيه السعر. التنبيه استرشادي ولا يعتبر عرض بيع ملزمًا."
-          : "Price alert saved. Alerts are informational, not binding offers."}
-      </div>
-    );
-  }
+  const remove = (id: string) => {
+    saveBudgetAlerts(loadBudgetAlerts().filter((a) => a.id !== id));
+  };
+
+  const mine = saved.filter((a) => a.label === label);
 
   return (
-    <form onSubmit={submit} className="flex-col gap-2">
-      <div className="flex gap-2">
-        <select className="select" value={karat} onChange={(e) => setKarat(Number(e.target.value))} style={{ width: 110 }}>
-          <option value={21}>21K</option>
-          <option value={24}>24K</option>
-          <option value={18}>18K</option>
-        </select>
-        <input className="input tabular" type="number" value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder={isAr ? "العتبة ج.م" : "Target EGP"} />
-      </div>
-      <div className="flex gap-2">
-        <input className="input" required value={contact} onChange={(e) => setContact(e.target.value)} placeholder={isAr ? "واتساب أو بريد" : "WhatsApp or email"} />
-        <button type="submit" className="btn btn-dark btn-sm">{isAr ? "تفعيل" : "Set"}</button>
-      </div>
-    </form>
+    <div className="flex-col gap-2">
+      <form onSubmit={submit} className="flex-col gap-2" aria-label={isAr ? "تنبيه الميزانية" : "Budget alert"}>
+        {!target && (
+          <div className="field">
+            <label className="field-label" htmlFor={`alert-karat-${uid}`}>{isAr ? "العيار" : "Karat"}</label>
+            <select id={`alert-karat-${uid}`} className="select" value={karat} onChange={(e) => setKarat(Number(e.target.value))}>
+              <option value={21}>21K</option><option value={24}>24K</option><option value={18}>18K</option><option value={14}>14K</option>
+            </select>
+          </div>
+        )}
+        <div className="field">
+          <label className="field-label" htmlFor={`alert-threshold-${uid}`}>
+            {target
+              ? isAr ? `بلغني لما «${target.label}» تدخل ميزانيتي (ج.م، قبل الشحن)` : `Alert me when "${target.label}" enters my budget (EGP, before shipping)`
+              : isAr ? "بلغني لما الجرام ينزل عند أو تحت (ج.م)" : "Alert me at or below (EGP per gram)"}
+          </label>
+          <input id={`alert-threshold-${uid}`} className="input tabular" inputMode="decimal" value={threshold}
+            onChange={(e) => setThreshold(e.target.value)} aria-describedby={`alert-hint-${uid}`} />
+          <span id={`alert-hint-${uid}`} className="text-xs text-muted">
+            {target?.variantLabel ? (isAr ? `المتابعة على نفس المقاس/المتغير: ${target.variantLabel}. ` : `Same size/variant: ${target.variantLabel}. `) : ""}
+            {isAr ? "الإجمالي قبل الشحن، وبشرط توفر القطعة وحداثة مصدر السعر. تنبيه واحد عند عبور الحد، لا عند كل تحديث."
+                  : "Total before shipping, subject to availability and a fresh price source. One alert on crossing, not every update."}
+          </span>
+        </div>
+        <label className="flex items-start gap-2 text-xs text-secondary">
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <span>{isAr ? "أوافق على حفظ المتابعة داخل حسابي/هذا المتصفح فقط. أفهم أنه لا إرسال حقيقيًا (واتساب/بريد) مفعل حاليًا."
+                      : "I agree to save this watch in my account/this browser only. No real WhatsApp/email sending is active yet."}</span>
+        </label>
+        {err && <div className="callout callout-error text-xs" role="alert">{err}</div>}
+        {msg && <div className="callout callout-success text-xs" role="status">{msg}</div>}
+        <button type="submit" className="btn btn-dark btn-sm">{isAr ? "احفظ المتابعة" : "Save watch"}</button>
+      </form>
+      {mine.length > 0 && (
+        <ul className="flex-col gap-1 text-xs" aria-label={isAr ? "متابعاتي المحفوظة" : "My saved watches"}>
+          {mine.map((a) => (
+            <li key={a.id} className="flex items-center justify-between gap-2">
+              <span>{a.label} — {isAr ? "عند أو تحت" : "at or below"} <bdi className="tabular font-semibold">{formatMoney(a.thresholdMinor, locale)}</bdi></span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => remove(a.id)}>{isAr ? "إلغاء المتابعة" : "Stop watching"}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

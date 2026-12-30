@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
+import { PriceAlertForm } from "./PriceAlertForm";
 import { ProductImage as Image } from "./ProductImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -62,7 +63,19 @@ export function BridalBuilderClient({
   const router = useRouter();
   const { refreshCart, toast } = useStore();
 
-  const [budgetEgp, setBudgetEgp] = useState(100000);
+  const [manualBudget, setBudgetEgp] = useState<number | null>(null);
+  // Budget handed over locally from the prices page (sessionStorage, never URL).
+  const handedBudget = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        const handed = window.sessionStorage.getItem("eg-bridal-budget");
+        return handed && Number(handed) > 0 ? Number(handed) : null;
+      } catch { return null; }
+    },
+    () => null
+  );
+  const budgetEgp = manualBudget ?? handedBudget ?? 100000;
   const [taste, setTaste] = useState<"classic" | "oriental" | "soft" | "geometric" | "luxury">("classic");
   const [priorities, setPriorities] = useState<BridalCat[]>(["bands", "rings", "necklaces", "earrings", "bracelets"]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>(initialSuggestions);
@@ -82,6 +95,7 @@ export function BridalBuilderClient({
   const [busy, setBusy] = useState(false);
 
   const budgetMinor = budgetEgp * 100;
+  const budgetPct = budgetMinor > 0 ? Math.min(100, Math.round((boardItems.reduce((a, i) => a + i.priceMinor, 0) / budgetMinor) * 100)) : 0;
   const totalMinor = useMemo(() => boardItems.reduce((a, i) => a + i.priceMinor, 0), [boardItems]);
   const totalWorkMinor = useMemo(() => boardItems.reduce((a, i) => a + i.workmanshipMinor, 0), [boardItems]);
   const diffMinor = budgetMinor - totalMinor;
@@ -112,12 +126,23 @@ export function BridalBuilderClient({
           pinnedProductIds: pinnedMap,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.suggestions?.length > 0) {
         setSuggestions(json.suggestions);
         setActiveKey(json.suggestions[0].key);
         setBoardItems(json.suggestions[0].items);
-        toast(isAr ? "تم تحديث الاقتراحات مع الحفاظ على القطع المثبّتة" : "Proposals refreshed keeping pinned items", "success");
+        const first = json.suggestions[0];
+        toast(
+          first.items?.length === 0
+            ? isAr ? "لا توجد تشكيلة ضمن السقف الحالي. ارفعي الميزانية أو قللي القطع الأساسية." : "No suite fits the current ceiling. Raise the budget or reduce essential pieces."
+            : isAr ? "تم تحديث الاقتراحات مع الحفاظ على القطع المثبّتة" : "Proposals refreshed keeping pinned items",
+          first.items?.length === 0 ? "warning" : "success"
+        );
+      } else {
+        // Never keep stale proposals claiming to fit a new budget.
+        setSuggestions([]);
+        setBoardItems([]);
+        toast(isAr ? "تعذر توليد اقتراحات للميزانية الحالية. عدّلي الميزانية وحاولي تاني." : "Could not generate proposals for this budget. Adjust it and retry.", "warning");
       }
     } finally {
       setBusy(false);
@@ -265,8 +290,24 @@ export function BridalBuilderClient({
         </div>
       )}
 
+      {/* EG-034/056 guided steps */}
+      <ol className="flex gap-2 flex-wrap mb-6 no-print" style={{ listStyle: "none", padding: 0 }} aria-label={isAr ? "خطوات تكوين الشبكة" : "Shabka builder steps"}>
+        {[
+          ["bridal-step-1", isAr ? "١. الميزانية والذوق" : "1. Budget & taste"],
+          ["bridal-step-2", isAr ? "٢. القطع الأساسية" : "2. Essential pieces"],
+          ["bridal-step-3", isAr ? "٣. قارني وعدّلي" : "3. Compare & adjust"],
+          ["bridal-step-4", isAr ? "٤. احفظي أو احجزي تجربة" : "4. Save or book try-on"],
+        ].map(([id, label]) => (
+          <li key={id}>
+            <button type="button" className="tab-pill" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+              {label}
+            </button>
+          </li>
+        ))}
+      </ol>
+
       {/* Controls Bar */}
-      <div className="panel bridal-controls no-print">
+      <div className="panel bridal-controls no-print" id="bridal-step-1">
         <div className="bridal-controls-grid">
           <div className="field">
             <label className="field-label" htmlFor="bridal-budget">
@@ -277,9 +318,9 @@ export function BridalBuilderClient({
               type="number"
               className="input tabular bridal-budget-input" inputMode="numeric"
               value={budgetEgp}
-              min={10000}
+              min={0}
               step={5000}
-              onChange={(e) => setBudgetEgp(Number(e.target.value) || 100000)}
+              onChange={(e) => setBudgetEgp(Math.max(0, Number(e.target.value) || 0))}
             />
           </div>
 
@@ -302,7 +343,7 @@ export function BridalBuilderClient({
           </div>
         </div>
 
-        <div className="bridal-priorities">
+        <div className="bridal-priorities" id="bridal-step-2">
           <div className="bridal-priorities-label">{isAr ? "القطع الأساسية المطلوبة:" : "Essential Pieces:"}</div>
           <div className="tab-pills">
             {(Object.keys(CAT_LABELS) as BridalCat[]).map((cat) => (
@@ -321,7 +362,7 @@ export function BridalBuilderClient({
       </div>
 
       {/* Proposal Switcher */}
-      <div className="bridal-proposals no-print">
+      <div className="bridal-proposals no-print" id="bridal-step-3">
         {suggestions.map((sg) => (
           <button
             key={sg.key}
@@ -334,11 +375,47 @@ export function BridalBuilderClient({
             }}
           >
             <span className="bridal-proposal-title">{isAr ? sg.titleAr : sg.titleEn}</span>
-            <span className="bridal-proposal-reason">{isAr ? sg.reasonAr : sg.reasonEn}</span>
+            <span className="bridal-proposal-reason">
+              {sg.items.length === 0
+                ? isAr ? "لا توجد تشكيلة ضمن السقف الحالي." : "No suite fits the current ceiling."
+                : sg.totalMinor > budgetMinor
+                  ? isAr ? `تتجاوز الميزانية الحالية بمقدار ${formatMoney(sg.totalMinor - budgetMinor, locale)} — أعيدي التوليد أو ارفعي السقف.` : `Exceeds the current budget by ${formatMoney(sg.totalMinor - budgetMinor, locale)} — regenerate or raise the ceiling.`
+                  : isAr ? sg.reasonAr : sg.reasonEn}
+            </span>
             <bdi className="tabular price-nowrap bridal-proposal-price">{formatMoney(sg.totalMinor, locale)}</bdi>
           </button>
         ))}
       </div>
+
+      {suggestions.length > 1 && (
+        <div className="data-table-wrap mb-6 no-print">
+          <table className="data-table">
+            <caption className="text-xs text-muted" style={{ textAlign: "start", padding: 8 }}>
+              {isAr ? "مقارنة الاقتراحات: الإجمالي والمصنعية والجرامات والمتبقي من ميزانيتك" : "Proposal comparison: total, workmanship, grams, remaining budget"}
+            </caption>
+            <thead>
+              <tr>
+                <th>{isAr ? "الاقتراح" : "Proposal"}</th>
+                <th>{isAr ? "الإجمالي" : "Total"}</th>
+                <th>{isAr ? "المصنعية" : "Workmanship"}</th>
+                <th>{isAr ? "الجرامات" : "Grams"}</th>
+                <th>{isAr ? "المتبقي" : "Remaining"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {suggestions.map((sg) => (
+                <tr key={sg.key}>
+                  <td className="font-semibold">{isAr ? sg.titleAr : sg.titleEn}</td>
+                  <td className="tabular font-bold">{formatMoney(sg.totalMinor, locale)}</td>
+                  <td className="tabular">{formatMoney(sg.workmanshipMinor, locale)}</td>
+                  <td className="tabular">{formatGrams(Object.values(sg.gramsByKarat).reduce((a, b) => a + b, 0), locale)}</td>
+                  <td className="tabular">{formatMoney(sg.remainingMinor, locale)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Main Board + Sticky Summary */}
       <div className="split-layout bridal-layout">
@@ -378,6 +455,8 @@ export function BridalBuilderClient({
                   <div className="bridal-item-actions no-print">
                     <button
                       type="button"
+                      title={isAr ? "تثبيت التصميم فقط، لا يحجز القطعة بالمخزون" : "Locks the design choice only; does not reserve stock"}
+                      aria-label={pinned ? (isAr ? "إلغاء تثبيت التصميم" : "Unpin design") : (isAr ? "تثبيت التصميم فقط" : "Pin design only")}
                       aria-pressed={pinned}
                       className={`btn btn-sm bridal-action ${pinned ? "btn-dark" : "btn-outline"}`}
                       onClick={() => togglePin(it.id)}
@@ -416,6 +495,17 @@ export function BridalBuilderClient({
               <span>{isAr ? "الميزانية المحددة" : "Budget"}</span>
               <bdi className="tabular price-nowrap font-semibold">{formatMoney(budgetMinor, locale)}</bdi>
             </div>
+            <div
+              role="progressbar"
+              aria-valuenow={budgetPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={isAr ? `استخدمت ${budgetPct}% من الميزانية` : `${budgetPct}% of budget used`}
+              style={{ height: 10, borderRadius: 999, background: "var(--ivory)", border: "1px solid var(--border)", overflow: "hidden" }}
+            >
+              <div style={{ width: `${budgetPct}%`, height: "100%", background: isOver ? "#982F37" : "#79531D" }} />
+            </div>
+            <div className="text-xs text-muted">{isAr ? `${budgetPct}% من ميزانيتك` : `${budgetPct}% of your budget`}</div>
             <div className="bridal-summary-row bridal-summary-total">
               <span>{isAr ? "إجمالي التشكيلة" : "Suite Total"}</span>
               <bdi className="tabular price-nowrap bridal-summary-total-value">{formatMoney(totalMinor, locale)}</bdi>
@@ -467,12 +557,12 @@ export function BridalBuilderClient({
             </div>
           </div>
 
-          <div className="bridal-summary-actions no-print">
+          <div className="bridal-summary-actions no-print" id="bridal-step-4">
             <button type="button" className="btn btn-primary w-full" onClick={() => setShareOpen(true)}>
               <Share2 size={16} />
               {isAr ? "احفظي وشاركي مع العيلة" : "Save & Share Privately"}
             </button>
-            <button type="button" className="btn btn-dark w-full" disabled={busy || boardItems.length === 0} onClick={handleAddAllToCart}>
+            <button type="button" className="btn btn-dark w-full" disabled={busy || boardItems.length === 0 || isOver} onClick={handleAddAllToCart}>
               <ShoppingBag size={16} />
               {isAr ? "أضيفي المتاح للسلة" : "Add Available to Bag"}
             </button>
@@ -483,6 +573,35 @@ export function BridalBuilderClient({
               <Calendar size={16} />
               {isAr ? "احجزي تجربة المجموعة بالسيوف" : "Book Suite Try-On"}
             </Link>
+            {(boardItems.length === 0 || isOver) && (
+              <p className="text-xs text-muted" role="status" style={{ margin: 0 }}>
+                {boardItems.length === 0
+                  ? isAr ? "لا توجد تشكيلة ضمن السقف الحالي، فإضافة السلة متوقفة حتى ترفعي الميزانية أو تقللي القطع الأساسية ثم تعيدي التوليد." : "No suite fits the current ceiling, so adding to bag is paused until you raise the budget or reduce essential pieces and regenerate."
+                  : isAr ? "إضافة السلة متوقفة لأن التشكيلة تتجاوز الميزانية الحالية. بدّلي قطعة أو ارفعي السقف." : "Adding to bag is paused because the suite exceeds the current budget. Swap a piece or raise the ceiling."}
+              </p>
+            )}
+            <p className="text-xs text-muted" style={{ margin: 0 }}>
+              {isAr
+                ? "الحجز: اختاري اليوم والوقت بتوقيت القاهرة في الخطوة التالية، وراجعي مدة الجلسة وسياسة الإلغاء المعروضة هناك قبل التأكيد. التثبيت هنا لا يحجز القطع بالمخزون."
+                : "Booking: pick a day and time (Cairo time) next, and review session length and cancellation policy shown there before confirming. Pinning here does not reserve stock."}
+            </p>
+            <details>
+              <summary className="text-sm font-semibold" style={{ cursor: "pointer" }}>
+                {isAr ? "بلغني لما الشبكة دي تدخل ميزانيتي" : "Alert me when this suite enters my budget"}
+              </summary>
+              <div className="mt-2">
+                <PriceAlertForm
+                  locale={locale}
+                  target={{
+                    type: "bridal",
+                    label: isAr ? "شبكتي المحفوظة" : "My saved shabka",
+                    variantLabel: boardItems.map((i) => i.skuPrefix).join(", "),
+                    currentMinor: totalMinor,
+                    defaultThresholdMinor: budgetMinor,
+                  }}
+                />
+              </div>
+            </details>
           </div>
         </aside>
       </div>

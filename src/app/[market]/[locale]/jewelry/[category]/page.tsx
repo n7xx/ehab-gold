@@ -38,6 +38,7 @@ export default async function JewelryCategoryPage({
 
   return (
     <CatalogClient
+      key={category}
       items={res.items}
       total={res.total}
       page={res.page}

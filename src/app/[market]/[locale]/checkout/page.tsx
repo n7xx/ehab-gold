@@ -27,7 +27,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const buyNowId = sp.get("buyNow");
   const buyNowVarId = sp.get("variantId");
   const buyNowUnitId = sp.get("unitId");
-  const buyNowQty = Number(sp.get("qty") || "1");
+  const buyNowQtyRaw = Number(sp.get("qty") || "1");
+  const buyNowQty = Number.isInteger(buyNowQtyRaw) ? Math.min(50, Math.max(1, buyNowQtyRaw)) : 1;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [items, setItems] = useState<CheckoutItem[]>([]);
@@ -65,6 +66,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const [simResult, setSimResult] = useState<{ status?: string; paymentStatus?: string; providerReference?: string; invoiceNumber?: string | null; orderId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [rateStatus, setRateStatus] = useState<string>("live");
+  const [rateFreshness, setRateFreshness] = useState<string>("live");
+  const [rateRecordedAt, setRateRecordedAt] = useState<string | null>(null);
 
   useEffect(() => {
     params.then((p) => {
@@ -76,7 +79,11 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   useEffect(() => {
     fetch("/api/v1/rates", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.active?.status) setRateStatus(d.active.status); })
+      .then((d) => {
+        if (d?.active?.status) setRateStatus(d.active.status);
+        if (d?.freshness) setRateFreshness(d.freshness);
+        if (d?.active?.recorded_at) setRateRecordedAt(d.active.recorded_at);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -127,6 +134,21 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const isAr = locale === "ar";
   const base = `/${mCode}/${locale}`;
 
+  // EG-002/EG-058: only a fresh real rate (or labelled sandbox) may issue
+  // a quote. Stale/paused/demo blocks the action in UI; server re-checks.
+  const pricingBlocked = rateFreshness !== "live" && rateFreshness !== "sandbox";
+  // EG-008: live estimated summary from the first step, replaced by the
+  // server-locked quote numbers once issued. Delivery/gift defaults match
+  // the server settings shown in the options; the quote governs finally.
+  const itemsSubtotalMinor = items.reduce((a, i) => a + i.priceMinor, 0);
+  const estDeliveryMinor = fulfillment === "delivery" ? 15000 : 0;
+  const estGiftWrapMinor = giftWrap ? 25000 : 0;
+  const estTotalMinor = itemsSubtotalMinor + estDeliveryMinor + estGiftWrapMinor;
+  const quoteItemsMinor = quoteCalc
+    ? quoteCalc.metalTotalMinor + quoteCalc.workmanshipTotalMinor + quoteCalc.stonesTotalMinor - quoteCalc.discountTotalMinor
+    : null;
+  const priceChangedMinor = quoteItemsMinor !== null ? quoteItemsMinor - itemsSubtotalMinor : 0;
+
   const fieldErrors = {
     name: contactName.trim().length < 2 ? (locale === "ar" ? "اكتبي الاسم الكامل" : "Enter your full name") : "",
     phone: contactPhone.replace(/[^\d+]/g, "").length < 10 ? (locale === "ar" ? "اكتبي رقم هاتف صحيح بكود الدولة" : "Enter a valid phone with country code") : "",
@@ -135,6 +157,10 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   };
 
   const issueQuote = async () => {
+    if (pricingBlocked) {
+      setErrorMsg(isAr ? "التسعير متوقف مؤقتًا أو السعر قديم. لا يمكن إصدار عرض سعر مثبت الآن." : "Pricing is paused or stale. A locked quote cannot be issued now.");
+      return;
+    }
     setTouched({ name: true, phone: true, email: true, street: true });
     if (Object.values(fieldErrors).some(Boolean)) {
       setErrorMsg(isAr ? "راجعي الحقول المعلّمة بالأحمر قبل المتابعة." : "Please fix the highlighted fields.");
@@ -169,6 +195,10 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   };
 
   const placeOrder = async () => {
+    if (!quoteId || secondsLeft <= 0) {
+      setErrorMsg(isAr ? "انتهت صلاحية عرض السعر. حدّث السعر قبل تأكيد الطلب." : "The quote has expired. Refresh the price before confirming.");
+      return;
+    }
     if (!acceptedTerms) {
       setErrorMsg(isAr ? "يرجى تأكيد الموافقة على السعر والشروط قبل المتابعة." : "Please accept the quote and terms.");
       return;
@@ -268,6 +298,20 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
         </div>
       </div>
 
+      {pricingBlocked && step === 1 && (
+        <div className="callout callout-error mb-4" role="alert">
+          <AlertTriangle size={18} />
+          <span>
+            {isAr
+              ? "السعر الحي غير متاح أو قديم حاليًا، فإصدار عرض السعر المثبت متوقف. بياناتك واختياراتك محفوظة، ويمكنك حجز زيارة للفرع."
+              : "Live pricing is unavailable or stale, so issuing a locked quote is paused. Your details and selections are preserved; you can book a showroom visit."}
+          </span>
+          <Link href={`${base}/book?service=general_visit`} className="btn btn-outline btn-sm">
+            {isAr ? "حجز زيارة" : "Book a visit"}
+          </Link>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="callout callout-error mb-4" role="alert">
           <AlertTriangle size={18} />
@@ -319,8 +363,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 {fulfillment === "delivery" && (
                   <div className="checkout-fields checkout-fields--2">
                     <div className="field">
-                      <label className="field-label">{isAr ? "المحافظة" : "Governorate"}</label>
-                      <select className="select" value={governorate} onChange={(e) => setGovernorate(e.target.value)}>
+                      <label className="field-label" htmlFor="co-governorate">{isAr ? "المحافظة" : "Governorate"}</label>
+                      <select id="co-governorate" className="select" value={governorate} onChange={(e) => setGovernorate(e.target.value)}>
                         <option value="الإسكندرية">{isAr ? "الإسكندرية (مغطاة)" : "Alexandria (Covered)"}</option>
                         <option value="القاهرة">{isAr ? "القاهرة (مغطاة)" : "Cairo (Covered)"}</option>
                         <option value="الجيزة">{isAr ? "الجيزة (مغطاة)" : "Giza (Covered)"}</option>
@@ -328,8 +372,9 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                       </select>
                     </div>
                     <div className="field">
-                      <label className="field-label">{isAr ? "الشارع والعقار والدور" : "Street & Building"}</label>
-                      <input className="input" value={street} onChange={(e) => setStreet(e.target.value)} />
+                      <label className="field-label" htmlFor="co-street">{isAr ? "الشارع والعقار والدور" : "Street & Building"}</label>
+                      <input id="co-street" className="input" autoComplete="street-address" aria-invalid={touched.street && !!fieldErrors.street} aria-describedby="co-street-err" value={street} onBlur={() => setTouched((t) => ({ ...t, street: true }))} onChange={(e) => setStreet(e.target.value)} />
+                      {touched.street && fieldErrors.street && <p id="co-street-err" className="field-error" role="alert">{fieldErrors.street}</p>}
                     </div>
                   </div>
                 )}
@@ -339,18 +384,21 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   <span>{isAr ? "إضافة تغليف هدية فاخر مع بطاقة دون إظهار السعر (+250 ج.م)" : "Luxury gift wrap with price-free card (+250 EGP)"}</span>
                 </label>
                 {giftWrap && (
-                  <input className="input" value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} placeholder={isAr ? "رسالة الهدية..." : "Gift message..."} />
+                  <div className="field">
+                    <label className="field-label" htmlFor="co-gift-message">{isAr ? "رسالة الهدية" : "Gift message"}</label>
+                    <input id="co-gift-message" className="input" value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} placeholder={isAr ? "رسالة الهدية..." : "Gift message..."} />
+                  </div>
                 )}
 
                 <div className="field checkout-coupon">
-                  <label className="field-label">{isAr ? "كوبون المصنعية إن وجد" : "Coupon Code"}</label>
-                  <input className="input" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder={isAr ? "أدخل الكوبون إن وجد" : "Enter coupon if available"} />
+                  <label className="field-label" htmlFor="co-coupon">{isAr ? "كوبون المصنعية إن وجد" : "Coupon Code"}</label>
+                  <input id="co-coupon" className="input" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder={isAr ? "أدخل الكوبون إن وجد" : "Enter coupon if available"} />
                 </div>
 
                 <button
                   type="button"
                   className="btn btn-primary btn-lg checkout-cta"
-                  disabled={busy} aria-busy={busy}
+                  disabled={busy || pricingBlocked} aria-busy={busy}
                   onClick={issueQuote}
                 >
                   {isAr ? "إصدار عرض السعر المثبّت (5 دقائق)" : "Issue 5-Min Locked Quote"}
@@ -387,6 +435,16 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                     <bdi className="tabular price-nowrap text-gold">{formatMoney(quoteCalc.payableMinor, locale)}</bdi>
                   </div>
                 </div>
+
+                {priceChangedMinor !== 0 && (
+                  <div className="callout callout-warning text-sm mb-4" role="status">
+                    <span>
+                      {isAr
+                        ? `تغير سعر القطع منذ فتح السلة: كان ${formatMoney(itemsSubtotalMinor, locale)} وأصبح ${formatMoney(quoteItemsMinor ?? 0, locale)} (الفرق ${priceChangedMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(priceChangedMinor), locale)}). لن يتم تأكيد الطلب إلا بموافقتك على السعر المثبت الجديد.`
+                        : `Item prices changed since the bag was opened: ${formatMoney(itemsSubtotalMinor, locale)} → ${formatMoney(quoteItemsMinor ?? 0, locale)} (${priceChangedMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(priceChangedMinor), locale)}). The order is confirmed only with your acceptance of the new locked price.`}
+                    </span>
+                  </div>
+                )}
 
                 <label className="checkout-check checkout-check--start">
                   <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
@@ -478,6 +536,29 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   {rateStatus === "demo" ? <span className="text-sm">{isAr ? "عند تحديث السوق" : "When market updates"}</span> : <bdi className="tabular price-nowrap font-semibold">{formatMoney(it.priceMinor, locale)}</bdi>}
                 </div>
               ))}
+            </div>
+            <div className="checkout-quote mt-4" aria-live="polite">
+              <div className="checkout-quote-row"><span>{isAr ? "مجموع القطع" : "Items subtotal"}</span>{pricingBlocked && !quoteCalc ? <span className="text-sm">{isAr ? "عند تحديث السوق" : "When market updates"}</span> : <bdi className="tabular price-nowrap">{formatMoney(quoteItemsMinor ?? itemsSubtotalMinor, locale)}</bdi>}</div>
+              {quoteCalc && quoteCalc.discountTotalMinor > 0 && (
+                <div className="checkout-quote-row text-emerald"><span>{isAr ? `خصم (${quoteCalc.appliedCouponCode})` : "Discount"}</span><bdi className="tabular price-nowrap">−{formatMoney(quoteCalc.discountTotalMinor, locale)}</bdi></div>
+              )}
+              <div className="checkout-quote-row"><span>{isAr ? "التوصيل" : "Delivery"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc ? quoteCalc.deliveryMinor : estDeliveryMinor, locale)}</bdi></div>
+              {(quoteCalc ? quoteCalc.giftWrapMinor > 0 : giftWrap) && (
+                <div className="checkout-quote-row"><span>{isAr ? "تغليف الهدية" : "Gift wrap"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc ? quoteCalc.giftWrapMinor : estGiftWrapMinor, locale)}</bdi></div>
+              )}
+              <hr className="divider" />
+              <div className="checkout-quote-row checkout-quote-total">
+                <span>{quoteCalc ? (isAr ? "المستحق المثبت" : "Locked payable") : isAr ? "الإجمالي الاسترشادي" : "Estimated total"}</span>
+                {pricingBlocked && !quoteCalc ? <span className="text-sm">{isAr ? "عند تحديث السوق" : "When market updates"}</span> : <bdi className="tabular price-nowrap text-gold">{formatMoney(quoteCalc ? quoteCalc.payableMinor : estTotalMinor, locale)}</bdi>}
+              </div>
+              <p className="text-xs text-muted mt-2">
+                {quoteCalc
+                  ? isAr ? "سعر مثبت من الخادم حتى انتهاء العد التنازلي." : "Server-locked price until the countdown ends."
+                  : pricingBlocked
+                    ? isAr ? "آخر سعر معروف غير قابل للتثبيت الآن." : "Last known rate is not lockable now."
+                    : isAr ? "إجمالي استرشادي قبل تثبيت السعر؛ الخصم إن وجد يظهر في عرض الخادم." : "Estimate before price lock; any discount appears in the server quote."}
+                {rateRecordedAt && !quoteCalc ? ` • ${new Date(rateRecordedAt).toLocaleString(isAr ? "ar-EG" : "en-GB", { timeZone: "Africa/Cairo" })} ${isAr ? "بتوقيت القاهرة" : "Cairo time"}` : ""}
+              </p>
             </div>
             {buyNowId && (
               <div className="badge badge-gold mt-3">

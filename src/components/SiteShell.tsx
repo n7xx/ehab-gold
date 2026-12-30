@@ -72,7 +72,7 @@ export function SiteShell({
           <div className="ticker-items" aria-label={isAr ? "أسعار الذهب في مصر" : "Egyptian gold rates"}>
             <span className="ticker-item">
               <span className={`ticker-status-dot ${rate.status === "live" ? "live" : "stale"}`} />
-              <strong>
+              <strong className="ticker-status-label">
                 {isSandboxRate
                   ? isAr ? "سعر اختبار Sandbox" : "Sandbox test rate"
                   : !showRateNumbers
@@ -83,10 +83,6 @@ export function SiteShell({
                         ? isAr ? "سعر السوق المصري • البيع للمستهلك" : "Egyptian market • Retail Sell"
                         : isAr ? "آخر سعر معروف • جار التحديث" : "Last known • Refreshing"}
               </strong>
-            </span>
-            <span className="ticker-item">
-              <span className="ticker-karat">24K</span>
-              <bdi className="tabular">{showRateNumbers ? formatMoney(rate.sell_24_minor, locale, market.currency) : unavailable}</bdi>
             </span>
             <span className="ticker-item">
               <span className="ticker-karat">21K</span>
@@ -205,11 +201,6 @@ export function SiteShell({
                 </Link>
               </li>
               <li>
-                <Link href={`${base}/gifts/finder`} className="nav-link">
-                  {isAr ? "الهدايا والخدمات" : "Gifts & Services"}
-                </Link>
-              </li>
-              <li>
                 <Link href={`${base}/bullion/bars`} className="nav-link">
                   {isAr ? "السبائك والجنيهات" : "Bullion & Coins"}
                 </Link>
@@ -222,16 +213,6 @@ export function SiteShell({
               <li>
                 <Link href={`${base}/book`} className="nav-link">
                   {isAr ? "احجز زيارة بالسيوف" : "Book Showroom"}
-                </Link>
-              </li>
-              <li>
-                <Link href={`${base}/size-guide`} className="nav-link">
-                  {isAr ? "دليل المقاسات" : "Size Guide"}
-                </Link>
-              </li>
-              <li>
-                <Link href={`${base}/learn`} className="nav-link">
-                  {isAr ? "المعرفة والثقة" : "Learn"}
                 </Link>
               </li>
             </ul>

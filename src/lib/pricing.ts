@@ -225,20 +225,29 @@ export function calculateQuote(params: {
   }
 
   if (targetDiscount > 0 && totalEligible > 0) {
-    let allocated = 0;
+    // Largest-remainder allocation: every line discount stays within
+    // [0, eligibleBase] and the parts sum exactly to the target. Plain
+    // per-line rounding can over-allocate (e.g. 10 equal lines sharing a
+    // 5-piaster discount round up to 1 each) and push the last line
+    // negative, silently inflating its total.
     const eligibleLines = lines.filter((l) => l.eligibleDiscountBaseMinor > 0);
-    eligibleLines.forEach((line, idx) => {
-      if (idx === eligibleLines.length - 1) {
-        line.discountMinor = Math.min(line.eligibleDiscountBaseMinor, targetDiscount - allocated);
-      } else {
-        const share = roundDivInt(
-          BigInt(targetDiscount) * BigInt(line.eligibleDiscountBaseMinor),
-          BigInt(totalEligible)
-        );
-        line.discountMinor = Math.min(line.eligibleDiscountBaseMinor, share);
-        allocated += line.discountMinor;
-      }
+    const parts = eligibleLines.map((line) => {
+      const exact = BigInt(targetDiscount) * BigInt(line.eligibleDiscountBaseMinor);
+      const floor = Number(exact / BigInt(totalEligible));
+      return { line, floor, remainder: exact % BigInt(totalEligible) };
     });
+    let allocated = parts.reduce((a, p) => a + p.floor, 0);
+    for (const p of parts) p.line.discountMinor = Math.min(p.line.eligibleDiscountBaseMinor, p.floor);
+    const byRemainder = [...parts].sort((a, b) =>
+      a.remainder === b.remainder ? 0 : a.remainder > b.remainder ? -1 : 1
+    );
+    for (const p of byRemainder) {
+      if (allocated >= targetDiscount) break;
+      if (p.line.discountMinor < p.line.eligibleDiscountBaseMinor) {
+        p.line.discountMinor += 1;
+        allocated += 1;
+      }
+    }
   }
 
   // Finalize taxes and totals per line
@@ -316,4 +325,112 @@ export function calculatePartialRefundMinor(params: {
     return { refundMinor: maxRemaining, cappedByPaid: true };
   }
   return { refundMinor: Math.max(0, rawSum), cappedByPaid: false };
+}
+
+/**
+ * Shared educational pricing example (EG-003). One definition used by the
+ * home invoice sample and /pricing-methodology so the two can never drift:
+ * 5.00g billable (5.20 gross - 0.20 stones), workmanship 200 EGP/g,
+ * stones 600 EGP, 10% workmanship discount, insured delivery 150 EGP.
+ * At 5,550 EGP/g the payable is 29,400 EGP; at a hypothetical 4,000 EGP/g
+ * it is 21,650 EGP. The hypothetical rate is a teaching fixture only and
+ * must always be labelled as such, never as the current market rate.
+ */
+export const PRICING_EXAMPLE = {
+  grossMicroGrams: 5200,
+  nonGoldMicroGrams: 200,
+  workmanshipPerGramMinor: 20000,
+  stonesMinor: 60000,
+  discountPercentBps: 1000,
+  deliveryMinor: 15000,
+  hypotheticalRatePerGramMinor: 400000,
+} as const;
+
+export function calculatePricingExample(ratePerGramMinor: number): QuoteCalculation {
+  return calculateQuote({
+    currency: "EGP",
+    lines: [
+      {
+        lineKey: "pricing-example",
+        productId: "pricing-example",
+        variantId: "pricing-example",
+        titleAr: "مثال تعليمي",
+        titleEn: "Educational example",
+        karat: 21,
+        quantity: 1,
+        grossMicroGrams: PRICING_EXAMPLE.grossMicroGrams,
+        nonGoldMicroGrams: PRICING_EXAMPLE.nonGoldMicroGrams,
+        rateSellPerGramMinor: ratePerGramMinor,
+        workmanshipType: "per_gram",
+        workmanshipValue: PRICING_EXAMPLE.workmanshipPerGramMinor,
+        stonesMinor: PRICING_EXAMPLE.stonesMinor,
+      },
+    ],
+    coupon: {
+      code: "EXAMPLE10",
+      scope: "workmanship",
+      discountType: "percent_bps",
+      value: PRICING_EXAMPLE.discountPercentBps,
+    },
+    deliveryMinor: PRICING_EXAMPLE.deliveryMinor,
+  });
+}
+
+export type BudgetRangeError = "required" | "not_a_number" | "negative" | "min_above_max";
+
+export interface BudgetRangeResult {
+  ok: boolean;
+  minEgp: number | null;
+  maxEgp: number | null;
+  /** Field the error belongs to, for inline message + focus (EG-005). */
+  errorField: "min" | "max" | null;
+  error: BudgetRangeError | null;
+}
+
+/**
+ * Validate a customer budget range before navigating or filtering.
+ * Accepts already-parsed numbers (null = empty/invalid input) so callers
+ * keep their own Arabic-digit parsing. min > max is an error, never a
+ * silent empty result set.
+ */
+export function validateBudgetRange(
+  minEgp: number | null,
+  maxEgp: number | null,
+): BudgetRangeResult {
+  const bad = (errorField: "min" | "max", error: BudgetRangeError): BudgetRangeResult => ({
+    ok: false,
+    minEgp,
+    maxEgp,
+    errorField,
+    error,
+  });
+  if (minEgp === null || !Number.isFinite(minEgp)) return bad("min", "not_a_number");
+  if (maxEgp === null || !Number.isFinite(maxEgp)) return bad("max", "not_a_number");
+  if (minEgp < 0) return bad("min", "negative");
+  if (maxEgp < 0) return bad("max", "negative");
+  if (minEgp > maxEgp) return bad("max", "min_above_max");
+  return { ok: true, minEgp, maxEgp, errorField: null, error: null };
+}
+
+export type CalculatorFieldError = "required" | "not_a_number" | "negative" | "zero" | "too_large";
+
+/**
+ * Validate one calculator field (EG-010). `parsed` is null when the raw
+ * text is empty or non-numeric; the raw text is preserved by the caller
+ * and no zero is ever presented as a computed price.
+ */
+export function validateCalculatorField(
+  raw: string,
+  parsed: number | null,
+  opts: { allowZero?: boolean; max?: number } = {},
+): CalculatorFieldError | null {
+  if (raw.trim() === "") return "required";
+  if (parsed === null || !Number.isFinite(parsed)) {
+    // A leading minus is a negative number, not gibberish: say so.
+    return /^\s*[-−]/.test(raw) ? "negative" : "not_a_number";
+  }
+  if (parsed < 0) return "negative";
+  if (parsed === 0 && !opts.allowZero) return "zero";
+  if (opts.max !== undefined && parsed > opts.max) return "too_large";
+  return null;
 }

@@ -5,7 +5,7 @@ import { durableMutation } from "@/lib/pg-sync";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 const Schema = z.object({
-  budgetEgp: z.number().min(5000).max(5000000),
+  budgetEgp: z.number().min(0).max(5000000),
   priorities: z.array(z.enum(["bands", "rings", "necklaces", "earrings", "bracelets", "bangles"])).min(1),
   taste: z.string().optional(),
   pinnedProductIds: z.record(z.string(), z.string()).optional(),

@@ -35,8 +35,27 @@ export default async function BranchDetailPage({
             <div className="flex items-start gap-2"><Clock size={18} color="#79531D" /><span>{isAr ? "يوميًا من 11:00 صباحًا حتى 10:00 مساءً بتوقيت القاهرة (Africa/Cairo)" : "Daily 11:00 AM – 10:00 PM (Africa/Cairo)"}</span></div>
             <div className="flex items-start gap-2"><Phone size={18} color="#79531D" /><bdi dir="ltr">{branch.phone}</bdi></div>
           </div>
+          <div className="panel-ivory mb-6">
+            <h2 style={{ fontSize: "1.05rem", marginBottom: 6 }}>{isAr ? "خدمات الفرع" : "Branch services"}</h2>
+            <p className="text-sm text-secondary" style={{ margin: 0 }}>
+              {isAr
+                ? "تجربة شبكة وقياس مقاسات، تقييم واستبدال ذهب قديم بالفحص، صيانة وتلميع وتعديل مقاس، ونقش حسب الطلب. الأسعار لحظية من صفحة الأسعار، والتقييم النهائي بعد الفحص."
+                : "Shabka try-on and sizing, inspected old-gold valuation and exchange, repair/polish/resizing, and made-to-order engraving. Live rates are on the prices page; final valuation follows inspection."}
+            </p>
+            <div className="flex gap-2 flex-wrap mt-3">
+              <Link href={`${base}/prices`} className="btn btn-outline btn-sm">{isAr ? "أسعار اليوم" : "Today's prices"}</Link>
+              <Link href={`${base}/exchange`} className="btn btn-outline btn-sm">{isAr ? "الاستبدال" : "Exchange"}</Link>
+              <Link href={`${base}/repairs`} className="btn btn-outline btn-sm">{isAr ? "الصيانة" : "Repairs"}</Link>
+              <Link href={`${base}/contact`} className="btn btn-outline btn-sm">{isAr ? "تواصل" : "Contact"}</Link>
+            </div>
+          </div>
           <div className="flex gap-3 flex-wrap">
             <Link href={`${base}/book`} className="btn btn-primary btn-lg"><Calendar size={17} /> {isAr ? "احجز زيارة" : "Book a Visit"}</Link>
+            {branch.phone && (
+              <a href={`tel:${branch.phone.replace(/[^+0-9]/g, "")}`} className="btn btn-outline btn-lg">
+                <Phone size={17} /> {isAr ? "اتصل بالفرع" : "Call branch"}
+              </a>
+            )}
             {branch.maps_url && (
               <a href={branch.maps_url} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-lg">
                 {isAr ? "الاتجاهات على الخريطة" : "Directions"}

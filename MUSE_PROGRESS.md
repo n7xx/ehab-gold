@@ -241,3 +241,11 @@
 - اختبارات 36/36 تشمل أسعارا حقيقية ومصر فقط، lint بلا أخطاء (تحذيران سابقان)، typecheck وbuild ناجحان. سكرينات بعد للصفحات السبع موبايل وديسكتوب في workspace/your_files/ehab-gold/presentation/ui-pass/ وفيض أفقي صفر.
 - لا دفع حي ولا فهرسة تجارية، ومؤشر نسخة العرض باق. الكتالوج والمصنعية والمخزون بيانات عرض تحتاج اعتماد مالك قبل بيع حقيقي، وGramaty بلا SLA.
 - نشر الجولة: GitHub 7fede38 ثم إصلاحا تعليق a3ff617 و9df25c8. أول نشر حي كشف تعليق صفحات 300 ثانية بسبب قفل migration عالق وحدود غير مقيدة، فأضيف dedupe وtimeouts وقفل بمهلة وتجاوز قفل migration عند اكتمالها وthrottle تحديث Neon. Production READY ehab-gold-5lqrvg7lp وPreview READY ehab-gold-p3avcy052 قبل throttle الأخير، وصفحة الأسعار الحية أظهرت 5,550/5,530 و6,343/6,320 من جراماتي، و/eg/ar وcheckout وbridal وbands وbook ردت 200 و/sa/ar رد 404، وAPI الأسعار live مطابق Gramaty. robots Disallow ومؤشر العرض باقيان.
+
+## Audit v2 + iSagha execution — 2026-12-30
+- قرئ المستندان كاملان وأنشئ AUDIT_V2_TRACKER.md بعدد 322 صفا: EG-001..079 وEG01..07 مربوطة وblueprint/conversion/mobile M01-M36/design system/playbook.
+- Batch A: توحيد snapshot السعر وبوابة quote وحالات fresh/stale/unavailable/expired، مقارنة بلا فراغ كاذب، تحقق ميزانية وحاسبة، شبكة منخفضة صادقة، variant PDP، إجمالي checkout حي، حجز بسياق قطعة، رابط جنيه، scroll/focus.
+- Batch B/C: Quiet Egyptian Luxury tokens، هيدر مضغوط 3 أرقام، إعادة ترتيب الرئيسية وproof strip وفئات editorial شاملة، كروت بصورة توضيحية وجمع عربي ووقت سعر، chips وفلاتر ديناميكية، PDP gallery/buy أولا وأكورديون، quick view skeleton وحقائق، wishlist tabs، checkout shell، motion/reduced motion.
+- Batch D/F: prices discovery بعيار وميزانية، حاسبة دهبي يساوي كام متعددة الصفوف، budget alert محلي بلا إرسال حقيقي، فجوة عالمية مخفية بلا مصدر مرخص، 3 مقالات learn أصلية، bridal guided ومقارنة، gifts steps، bullion compare/planner، size/engraving/exchange/repairs/contact/trust/track/cert/account/policies/branch.
+- أدلة: اختبارات 44/44 على قاعدة معزولة، lint بلا أخطاء (تحذيران سابقان)، typecheck وbuild ناجحان، sweep محلي 14 route 200، Gramaty حي 21k 5,540/5,520 وقت الفحص، سكرينات قبل 14 وبعد 17 في workspace/your_files/ehab-gold/audit-v2/.
+- حدود: صور SKU حقيقية وبيانات فرع وسياسات معتمدة ومستخدمون حقيقيون ومقتنياتي وزكاة وشارات ثقة موثقة BLOCKED مالك/بيانات. لا دفع حي ولا فهرسة.

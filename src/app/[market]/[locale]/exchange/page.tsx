@@ -1,13 +1,14 @@
 import { ServiceRequestForm } from "@/components/ServiceRequestClient";
-import { GoldCalculatorClient } from "@/components/GoldCalculatorClient";
+import { OldGoldCalculator } from "../calculators/gold/OldGoldCalculator";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 import { rateNumbersDisplayable } from "@/lib/gold-rate";
-import { getLocale } from "@/lib/format";
+import { getLocale, getMarket } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function ExchangePage({ params }: { params: Promise<{ market: string; locale: string }> }) {
-  const { locale: lCode } = await params;
+  const { market: mCode, locale: lCode } = await params;
+  const market = getMarket(mCode);
   const locale = getLocale(lCode);
   const rate = await getFreshRateSnapshot();
 
@@ -26,16 +27,21 @@ export default async function ExchangePage({ params }: { params: Promise<{ marke
             </p>
           </div>
         ) : (
-        <GoldCalculatorClient
-          rates={{
-            24: { sell: rate.sell_24_minor, buy: rate.buy_24_minor },
-            21: { sell: rate.sell_21_minor, buy: rate.buy_21_minor },
-            18: { sell: rate.sell_18_minor, buy: rate.buy_18_minor },
-            14: { sell: rate.sell_14_minor, buy: rate.buy_14_minor },
-          }}
+        <OldGoldCalculator
+          buyRatesMinor={{ 24: rate.buy_24_minor, 21: rate.buy_21_minor, 18: rate.buy_18_minor, 14: rate.buy_14_minor }}
           locale={locale}
+          marketCode={market.code}
         />
         )}
+      </div>
+      <div className="panel mb-6">
+        <h2 style={{ fontSize: "1.15rem", marginBottom: 8 }}>خطوات الاستبدال</h2>
+        <ol className="text-sm text-secondary" style={{ lineHeight: 2, margin: 0 }}>
+          <li>١. قيّم ذهبك القديم تقديريًا بالحاسبة أعلاه (سعر شراء المحل، وزن صافي، غير ملزم).</li>
+          <li>٢. احجز موعد فحص في السيوف وخد القطع معاك.</li>
+          <li>٣. الفحص والوزن الفعلي بيأكدوا العيار والوزن الصافي بعد الفصوص.</li>
+          <li>٤. قيمة القديم تُسوّى منفصلة تمامًا عن فاتورة القطعة الجديدة، والفرق هو اللي بيتدفع.</li>
+        </ol>
       </div>
       <ServiceRequestForm
         requestType="exchange"

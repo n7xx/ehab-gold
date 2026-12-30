@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
+import { parseDecimalInput } from "@/lib/arabic";
 import type { CatalogItemView } from "@/lib/store-service";
 
 export function BullionPlannerClient({
@@ -16,8 +17,11 @@ export function BullionPlannerClient({
 }) {
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
-  const [budgetEgp, setBudgetEgp] = useState(100000);
-  const budgetMinor = budgetEgp * 100;
+  const [budgetStr, setBudgetStr] = useState("100000");
+  const budgetEgp = parseDecimalInput(budgetStr) ?? 0;
+  const budgetMinor = Math.round(budgetEgp * 100);
+  const smallest = items.length ? Math.min(...items.map((i) => i.priceMinor)) : null;
+  const rateTimestamp = items[0]?.rateTimestamp;
 
   // Strategy A: Largest weights first (lowest overhead per gram)
   const maxPurePlan = useMemo(() => {
@@ -56,7 +60,10 @@ export function BullionPlannerClient({
       <h2 style={{ fontSize: "1.2rem", marginBottom: 4 }}>{title}</h2>
       <p className="text-xs text-muted mb-4">{desc}</p>
       {plan.chosen.length === 0 ? (
-        <p className="text-sm text-secondary">{isAr ? "الميزانية أقل من أصغر سبيكة متاحة حاليًا." : "Budget is below the smallest available bar."}</p>
+        <p className="text-sm text-secondary">
+          {isAr ? "الميزانية أقل من أصغر قطعة متاحة حاليًا." : "Budget is below the smallest available unit."}
+          {smallest ? (isAr ? ` الحد الأدنى الموثوق دلوقتي: ${formatMoney(smallest, locale)}.` : ` Current reliable minimum: ${formatMoney(smallest, locale)}.`) : ""}
+        </p>
       ) : (
         <div className="flex-col gap-2 text-sm">
           {plan.chosen.map(({ item, qty }) => (
@@ -76,8 +83,12 @@ export function BullionPlannerClient({
             <span>{isAr ? "المتبقي غير المستخدم" : "Unspent"}</span>
             <bdi className="tabular">{formatMoney(plan.remaining, locale)}</bdi>
           </div>
+          <div className="flex justify-between text-xs text-muted">
+            <span>{isAr ? "عدد القطع" : "Pieces"}</span>
+            <bdi className="tabular font-semibold">{plan.chosen.reduce((a, x) => a + x.qty, 0)}</bdi>
+          </div>
           <div className="flex justify-between text-xs text-emerald">
-            <span>{isAr ? "إجمالي الوزن" : "Total Weight"}</span>
+            <span>{isAr ? "الوزن الصافي الكلي" : "Total Net Weight"}</span>
             <bdi className="tabular font-semibold">
               {formatGrams(plan.chosen.reduce((a, x) => a + x.item.billableMicroGrams * x.qty, 0), locale)}
             </bdi>
@@ -91,7 +102,12 @@ export function BullionPlannerClient({
     <div>
       <div className="panel mb-6" style={{ maxWidth: 420 }}>
         <label className="field-label" htmlFor="planner-budget">{isAr ? "ميزانية الادخار (ج.م)" : "Savings Budget (EGP)"}</label>
-        <input id="planner-budget" className="input tabular font-bold mt-2" type="number" step={5000} min={5000} value={budgetEgp} onChange={(e) => setBudgetEgp(Number(e.target.value) || 0)} />
+        <input id="planner-budget" className="input tabular font-bold mt-2" inputMode="decimal" value={budgetStr} onChange={(e) => setBudgetStr(e.target.value)} aria-describedby="planner-budget-hint" />
+        <span id="planner-budget-hint" className="text-xs text-muted">
+          {isAr ? "يقبل ١٠٠٠٠٠ أو 100000." : "Arabic or Latin numerals accepted."}
+          {smallest ? (isAr ? ` أصغر قطعة متاحة: ${formatMoney(smallest, locale)}.` : ` Smallest available: ${formatMoney(smallest, locale)}.`) : ""}
+          {rateTimestamp ? (isAr ? ` الأسعار بتوقيت: ${rateTimestamp}.` : ` Prices as of: ${rateTimestamp}.`) : ""}
+        </span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
         {renderPlan(
