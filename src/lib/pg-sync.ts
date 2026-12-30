@@ -276,7 +276,14 @@ export async function durableMutation<T extends Response>(fn: () => Promise<T> |
     await ensurePostgresLoaded();
     try { installDirtyTriggers(); } catch { /* already installed */ }
     const res = await fn();
-    if (res.status < 400) await flushToPostgres();
+    if (res.status < 400) {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { await flushToPostgres(); lastErr = undefined; break; }
+        catch (err) { lastErr = err; await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); }
+      }
+      if (lastErr) throw lastErr;
+    }
     return res;
   } catch (err) {
     console.error("durable mutation failed", err);

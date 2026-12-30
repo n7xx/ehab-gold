@@ -112,3 +112,11 @@
 - رفع GitHub للإصلاح لم ينفذ: موافقة الإجراء انتهت مهلتها، فالمنشور ما زال 2e8c782. إعادة النشر من نفس الفرع تمت وhealth ok لكن بلا الإصلاح.
 - Paymob Sandbox: مفاتيح Test وwebhook مضبوطة في Vercel وPaymob سابقا، لكن معاملة Sandbox حقيقية لم تنفذ بعد وتحتاج متصفحا لإتمام checkout Paymob الرسمي بكارت اختبار.
 - T34 وT26 يبقيان DOING. الأعداد: VERIFIED 43، DOING 2، BLOCKED 0، المجموع 45.
+
+## إصلاح بقاء Neon المتزامن — 2026-12-30
+- كل مسارات API mutation ملفوفة بـ durableMutation: تحميل Neon، تنفيذ، flush ملتزم في PostgreSQL قبل رد ناجح، وفشل الحفظ 503. إزالة setInterval من مسار الحفظ. قراءات API عبر durableRead.
+- اختبارات: سكريبت test كان يشغل acceptance فقط (15) وPaymob منفصلة (5) = 20. الآن يشغل acceptance + paymob + persistence regression = 22/22.
+- نشر ae6e23c ثم إعادة نشر: تسجيل عميل اصطناعي usr_a55c464d313ac40b وسلة crt_85f5373239d97652، وبعد إعادة نشر تسجيل دخول بنفس المعرف وusers=7 وsyncLoaded=true. بقاء العميل بعد إعادة النشر مثبت بمعرفه الفريد.
+- Paymob: aliases منشورة، لكن إنشاء طلب اختبار توقف RATE_STALE ليلا خارج ساعات تحديث Gramaty، فلا intention ولا معاملة Sandbox بعد. T26 DOING حتى سعر حي وإتمام checkout Paymob بمتصفح حي.
+- T34: بقاء عميل وسلة بعد إعادة نشر مثبت، لكن طلب وحجز ومفضلة خادمية وأدمن فعلي لم تكتمل كلها في هذه الجولة، فتبقى DOING بمعيار صارم.
+- الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
