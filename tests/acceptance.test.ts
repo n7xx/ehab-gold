@@ -343,3 +343,33 @@ test("29. Cross-branch unauthorized access denied and logged", () => {
   );
   assert.equal(audit?.action, "UNAUTHORIZED_BRANCH_ACCESS");
 });
+
+test("30. Sandbox quote references a persisted inactive rate snapshot (Postgres FK)", () => {
+  const prevSandbox = process.env.SANDBOX_TEST_MODE;
+  const prevPaymob = process.env.PAYMOB_MODE;
+  process.env.SANDBOX_TEST_MODE = "true";
+  process.env.PAYMOB_MODE = "test";
+  try {
+    const db = getDb();
+    const unit = toPlain<{ id: string; product_id: string; variant_id: string }>(
+      db.prepare("SELECT id, product_id, variant_id FROM inventory_units WHERE status IN ('available','made_to_order') LIMIT 1").get()
+    );
+    assert.ok(unit);
+    const res = createQuoteForLines({
+      ownerToken: "gst_test_sandbox_quote",
+      items: [{ productId: unit.product_id, variantId: unit.variant_id, unitId: unit.id, quantity: 1 }],
+      fulfillmentMethod: "pickup",
+    });
+    assert.equal(res.ok, true);
+    if (res.ok) assert.equal(res.rateSnapshotId, "rate_sandbox_fixture");
+    const snap = toPlain<{ id: string; is_active: number; source_name: string }>(
+      db.prepare("SELECT id, is_active, source_name FROM rate_snapshots WHERE id = 'rate_sandbox_fixture'").get()
+    );
+    assert.equal(snap?.id, "rate_sandbox_fixture");
+    assert.equal(snap?.is_active, 0);
+    assert.equal(snap?.source_name, "sandbox-fixture");
+  } finally {
+    if (prevSandbox === undefined) delete process.env.SANDBOX_TEST_MODE; else process.env.SANDBOX_TEST_MODE = prevSandbox;
+    if (prevPaymob === undefined) delete process.env.PAYMOB_MODE; else process.env.PAYMOB_MODE = prevPaymob;
+  }
+});

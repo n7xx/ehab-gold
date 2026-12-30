@@ -141,7 +141,7 @@ export function getActiveRateSnapshot(): RateSnapshot {
   // Deterministic fixture prices for Paymob sandbox testing outside market
   // hours. Live/demonstration modes keep strict freshness checks below.
   if (process.env.SANDBOX_TEST_MODE === "true" && (process.env.PAYMOB_MODE ?? "test") === "test") {
-    return {
+    const fixture = {
       id: "rate_sandbox_fixture", market_code: "eg", currency: "EGP",
       source_name: "sandbox-fixture", status: "live",
       sell_24_minor: 480000, buy_24_minor: 478000,
@@ -149,9 +149,29 @@ export function getActiveRateSnapshot(): RateSnapshot {
       sell_18_minor: 360000, buy_18_minor: 358000,
       sell_14_minor: 280000, buy_14_minor: 278000,
       pound_sell_minor: 3360000, pound_buy_minor: 3344000,
-      ounce_usd_cents: 0, sequence_num: 0, is_active: 1,
+      ounce_usd_cents: 0, sequence_num: 0, is_active: 0,
       recorded_at: new Date().toISOString(),
     } as RateSnapshot;
+    // Persist the fixture row (inactive) so quotes/orders referencing it
+    // satisfy the PostgreSQL foreign key during the durable flush.
+    // Without this row the quote insert succeeds locally but the Neon
+    // flush fails and the API returns a persistence error.
+    try {
+      getDb().prepare(
+        `INSERT OR IGNORE INTO rate_snapshots
+         (id, market_code, currency, source_name, status, sell_24_minor, buy_24_minor,
+          sell_21_minor, buy_21_minor, sell_18_minor, buy_18_minor, sell_14_minor, buy_14_minor,
+          pound_sell_minor, pound_buy_minor, ounce_usd_cents, sequence_num, is_active, recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        fixture.id, fixture.market_code, fixture.currency, fixture.source_name, fixture.status,
+        fixture.sell_24_minor, fixture.buy_24_minor, fixture.sell_21_minor, fixture.buy_21_minor,
+        fixture.sell_18_minor, fixture.buy_18_minor, fixture.sell_14_minor, fixture.buy_14_minor,
+        fixture.pound_sell_minor, fixture.pound_buy_minor, fixture.ounce_usd_cents,
+        fixture.sequence_num, fixture.is_active, fixture.recorded_at
+      );
+    } catch { /* read paths without a writable DB still get the fixture */ }
+    return fixture;
   }
   const db = getDb();
   const r = toPlain<RateSnapshot>(
