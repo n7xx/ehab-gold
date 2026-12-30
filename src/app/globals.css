@@ -2717,6 +2717,25 @@ html[dir="rtl"] .cart-drawer { border-radius: 0 18px 18px 0; }
 }
 .primary-nav-list { position: relative; }
 .mega-menu-li { position: static; list-style: none; }
+/* Mega menu must escape the nav row: overflow-x:auto on the list also
+   clips overflow-y, which hid the absolutely positioned panel entirely
+   (button toggled state but nothing appeared). Keep the row visible and
+   tighten spacing on narrower desktop widths instead of scrolling it. */
+.primary-nav { position: relative; z-index: 55; overflow: visible; }
+.primary-nav-list { overflow: visible; }
+.site-header { overflow: visible; }
+.mega-nav-trigger { min-height: 44px; touch-action: manipulation; }
+.mega-nav-trigger svg { transition: transform 180ms ease; }
+.mega-nav-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mega-menu { top: 100%; inset-inline: 0; background: #0d0c0a; }
+@media (max-width: 1280px) {
+  .primary-nav-list { gap: clamp(10px, 1.4vw, 18px); }
+  .primary-nav-list .nav-link { font-size: 0.94rem; }
+}
+@media (max-width: 1100px) {
+  .primary-nav-list { gap: 10px; }
+  .primary-nav-list .nav-link { font-size: 0.88rem; }
+}
 .mobile-search-row { padding-bottom: 12px; order: 3; flex-basis: 100%; }
 @media (max-width: 640px) {
   .header-main { gap: 8px; }

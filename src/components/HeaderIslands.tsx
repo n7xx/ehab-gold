@@ -87,31 +87,38 @@ export function MegaNav({ isAr, label, children }: {
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLLIElement>(null);
+  const menuId = "jewelry-mega-menu";
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && open) { setOpen(false); triggerRef.current?.focus(); }
+      if (e.key === "Escape") { setOpen(false); triggerRef.current?.focus(); }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [open ]);
   return (
-    <>
-      <li>
-        <button ref={triggerRef} type="button" className="nav-link" aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}>
-          {label}<ChevronDown size={14} />
-        </button>
-      </li>
+    <li ref={rootRef} className="mega-menu-li">
+      <button ref={triggerRef} type="button" className="nav-link mega-nav-trigger"
+        aria-expanded={open} aria-haspopup="true" aria-controls={menuId}
+        onClick={() => setOpen((o) => !o)}>
+        {label}<ChevronDown size={14} aria-hidden="true" />
+      </button>
       {open && (
-        <li className="mega-menu-li">
-          <div className="mega-menu" role="region"
-            aria-label={isAr ? "أقسام المشغولات" : "Jewelry categories"}
-            onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setOpen(false); }}>
-            {children}
-          </div>
-        </li>
+        <div id={menuId} className="mega-menu" role="region"
+          aria-label={isAr ? "أقسام المشغولات" : "Jewelry categories"}
+          onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setOpen(false); }}>
+          {children}
+        </div>
       )}
-    </>
+    </li>
   );
 }
 

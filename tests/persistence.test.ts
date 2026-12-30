@@ -156,3 +156,16 @@ test("client presentation mode hides internal test artifacts from public surface
   assert.match(store, /lower\(p\.slug\) NOT LIKE 'test-%'/);
   assert.match(store, /isInternalTestProduct\(prod\)/);
 });
+
+test("jewelry mega menu is not clipped by nav overflow", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  // overflow-x:auto on .primary-nav-list also clips overflow-y, hiding the
+  // absolutely positioned mega panel even though the button toggles.
+  assert.match(css, /\.primary-nav-list \{ overflow: visible; \}/);
+  assert.match(css, /\.mega-nav-trigger \{ min-height: 44px; touch-action: manipulation; \}/);
+  const header = readFileSync("src/components/HeaderIslands.tsx", "utf8");
+  assert.match(header, /aria-haspopup="true" aria-controls=\{menuId\}/);
+  assert.match(header, /document\.addEventListener\("pointerdown", onPointerDown\)/);
+  assert.match(header, /e\.key === "Escape"/);
+  assert.match(header, /className="mega-menu-li"/);
+});
