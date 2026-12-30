@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
-import { durableRead } from "@/lib/pg-sync";
+import { durableRead, PAYMENT_REFRESH_TABLES } from "@/lib/pg-sync";
 
 /**
  * GET /api/payments/paymob/status?orderId=...
@@ -62,5 +62,7 @@ async function GET_handler(req: NextRequest) {
 }
 
 export async function GET(...args: Parameters<typeof GET_handler>) {
-  return durableRead(() => GET_handler(...args));
+  // Refresh from Neon: the capture may have been flushed by the webhook
+  // instance while this instance still holds the pending copy.
+  return durableRead(() => GET_handler(...args), { refreshTables: PAYMENT_REFRESH_TABLES });
 }

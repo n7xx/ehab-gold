@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PaymobConfigError, getPaymobWebhookConfig, processPaymobWebhook } from "@/services/payments";
-import { durableMutation } from "@/lib/pg-sync";
+import { durableMutation, PAYMENT_REFRESH_TABLES } from "@/lib/pg-sync";
 
 /**
  * POST /api/payments/paymob/webhook?hmac=<signature>
@@ -22,6 +22,12 @@ async function POST_handler(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as
     | { type?: unknown; obj?: Record<string, unknown> }
     | null;
+  // Card-token callbacks share this URL. We never save cards in the Sandbox
+  // phase, so acknowledge without any mutation instead of failing HMAC.
+  if (body && body.type === "TOKEN") {
+    console.info("paymob webhook token callback ignored");
+    return NextResponse.json({ ok: true, code: "PAYMOB_TOKEN_IGNORED" }, { status: 200 });
+  }
   if (!body || typeof body !== "object" || !body.obj || typeof body.obj !== "object") {
     return NextResponse.json({ code: "PAYMOB_BAD_PAYLOAD" }, { status: 400 });
   }
@@ -34,6 +40,10 @@ async function POST_handler(req: NextRequest) {
     integrationIds: config.integrationIds,
   });
 
+  // Outcome log only: never the HMAC, secret or card data.
+  console.info(
+    `paymob webhook txn=${String(body.obj.id ?? "?")} code=${result.code} paymentStatus=${result.paymentStatus ?? "?"} duplicate=${result.duplicate ?? false}`,
+  );
   return NextResponse.json(
     {
       ok: result.ok,
@@ -46,5 +56,7 @@ async function POST_handler(req: NextRequest) {
 }
 
 export async function POST(...args: Parameters<typeof POST_handler>) {
-  return durableMutation(() => POST_handler(...args));
+  // Refresh payment tables from Neon first: the order/attempt may have been
+  // created by another instance (e.g. Preview) after this one warmed up.
+  return durableMutation(() => POST_handler(...args), { refreshTables: PAYMENT_REFRESH_TABLES });
 }

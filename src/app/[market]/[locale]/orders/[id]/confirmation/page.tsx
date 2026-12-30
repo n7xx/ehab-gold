@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, AlertCircle } from "lucide-react";
 import { getDb, toPlain, toPlainList } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import { formatGrams, formatMarketTime, formatMoney, getLocale, getMarket } from "@/lib/format";
+import { refreshTablesFromPostgres, PAYMENT_REFRESH_TABLES } from "@/lib/pg-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function OrderConfirmationPage({
   const isAr = locale === "ar";
   const base = `/${market.code}/${locale}`;
 
+  await refreshTablesFromPostgres(PAYMENT_REFRESH_TABLES).catch(() => undefined);
   const db = getDb();
   const order = toPlain<Record<string, unknown>>(
     db.prepare("SELECT * FROM orders WHERE id = ? OR order_number = ? LIMIT 1").get(id, id)

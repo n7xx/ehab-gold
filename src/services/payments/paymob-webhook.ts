@@ -27,6 +27,7 @@ export interface PaymobWebhookResult {
   needsReview?: boolean;
   orderStatus?: string;
   paymentStatus?: string;
+  orderId?: string;
 }
 
 interface AttemptRow {
@@ -124,6 +125,10 @@ export function processPaymobWebhook(params: {
   receivedHmac: string | null | undefined;
   hmacSecret: string;
   integrationIds?: number[];
+  /** "webhook" (server-to-server POST) or "response_callback" (signed GET
+   * return). Both are HMAC-verified with the same field list; the signed
+   * return is only a reconciliation fallback when the webhook is missed. */
+  source?: "webhook" | "response_callback";
 }): PaymobWebhookResult {
   const { obj } = params;
 
@@ -196,6 +201,7 @@ export function processPaymobWebhook(params: {
       needsReview: true,
       orderStatus: order.status,
       paymentStatus: order.payment_status,
+      orderId: order.id,
     };
   }
 
@@ -215,6 +221,7 @@ export function processPaymobWebhook(params: {
       duplicate,
       orderStatus: order.status,
       paymentStatus: order.payment_status,
+      orderId: order.id,
     };
   }
 
@@ -241,6 +248,7 @@ export function processPaymobWebhook(params: {
       integrationId: obj.integration_id ?? null,
       success: obj.success ?? null,
       pending: obj.pending ?? null,
+      source: params.source ?? "webhook",
       sandbox: true,
     },
   });
@@ -253,5 +261,49 @@ export function processPaymobWebhook(params: {
     needsReview: "needsReview" in result ? Boolean(result.needsReview) : false,
     orderStatus: result.orderStatus,
     paymentStatus: result.paymentStatus,
+    orderId: order.id,
+  };
+}
+
+/**
+ * Rebuild a transaction obj from the signed GET response-callback query
+ * parameters Paymob appends to redirection_url. The same 20 HMAC fields are
+ * signed, with `id` and `order_id` in the two id slots and flattened
+ * `source_data.*` keys. Verification happens in processPaymobWebhook, so an
+ * unsigned or tampered return can never capture an order.
+ */
+export function paymobObjFromResponseParams(
+  params: Record<string, string>,
+): PaymobTransactionObj {
+  const bool = (v: string | undefined) =>
+    v === "true" ? true : v === "false" ? false : undefined;
+  const pick = (...keys: string[]) => {
+    for (const k of keys) if (params[k] !== undefined && params[k] !== "") return params[k];
+    return undefined;
+  };
+  return {
+    id: pick("id"),
+    amount_cents: pick("amount_cents"),
+    created_at: pick("created_at"),
+    currency: pick("currency"),
+    error_occured: bool(pick("error_occured")),
+    has_parent_transaction: bool(pick("has_parent_transaction")),
+    integration_id: pick("integration_id"),
+    is_3d_secure: bool(pick("is_3d_secure")),
+    is_auth: bool(pick("is_auth")),
+    is_capture: bool(pick("is_capture")),
+    is_refunded: bool(pick("is_refunded")),
+    is_standalone_payment: bool(pick("is_standalone_payment")),
+    is_voided: bool(pick("is_voided")),
+    order: { id: pick("order_id", "order"), merchant_order_id: pick("merchant_order_id") ?? null },
+    owner: pick("owner"),
+    pending: bool(pick("pending")),
+    source_data: {
+      pan: pick("source_data.pan", "source_data_pan"),
+      sub_type: pick("source_data.sub_type", "source_data_sub_type"),
+      type: pick("source_data.type", "source_data_type"),
+    },
+    success: bool(pick("success")),
+    merchant_order_id: pick("merchant_order_id") ?? null,
   };
 }

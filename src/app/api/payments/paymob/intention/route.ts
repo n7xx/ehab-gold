@@ -10,7 +10,7 @@ import {
   getPaymobConfig,
   splitContactName,
 } from "@/services/payments";
-import { durableMutation } from "@/lib/pg-sync";
+import { durableMutation, PAYMENT_REFRESH_TABLES } from "@/lib/pg-sync";
 
 /**
  * POST /api/payments/paymob/intention
@@ -207,5 +207,5 @@ async function POST_handler(req: NextRequest) {
 }
 
 export async function POST(...args: Parameters<typeof POST_handler>) {
-  return durableMutation(() => POST_handler(...args));
+  return durableMutation(() => POST_handler(...args), { refreshTables: PAYMENT_REFRESH_TABLES });
 }

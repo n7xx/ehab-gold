@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, toPlain } from "@/lib/db";
 import { canPerformRole, getSessionUser, requireAuthError } from "@/lib/auth";
-import { durableRead } from "@/lib/pg-sync";
+import { durableRead, PAYMENT_REFRESH_TABLES } from "@/lib/pg-sync";
 
 /** Paymob/test payment attempts for admin. Test rows never count as revenue. */
 async function GET_handler(req: NextRequest) {
@@ -32,5 +32,5 @@ async function GET_handler(req: NextRequest) {
 }
 
 export async function GET(...args: Parameters<typeof GET_handler>) {
-  return durableRead(() => GET_handler(...args));
+  return durableRead(() => GET_handler(...args), { refreshTables: PAYMENT_REFRESH_TABLES });
 }

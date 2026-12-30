@@ -103,3 +103,38 @@ Steps:
   webhook capture (`payment_status=captured`, admin payments row) and
   browser return to the Preview processing/success page. Until then T26
   stays DOING.
+
+## Pending-after-success investigation — 2026-12-30
+
+- Second genuine Test transaction on Preview
+  `https://ehab-gold-90tslukyn-n7xxs-projects.vercel.app`: order
+  **EG-2026-50293** (`ord_08f2fd9d2d600f9b`), **12,150 EGP**, Transaction
+  **605307959** approved at 05:24 Africa/Cairo, yet the pending page stayed
+  under review after 40 status checks. No repayment was made.
+- `PAYMOB_NOTIFICATION_URL` verified in Vercel (Preview + Production):
+  `https://ehab-gold.vercel.app/api/payments/paymob/webhook`. Production
+  health showed Neon ok with `orders=2`; the order status endpoint returns
+  403 (exists, owner-only), not 404. No webhook request was visible in the
+  available runtime logs, and the webhook handler logged no outcome, so log
+  absence alone was not conclusive.
+- Root cause in code: each serverless instance loaded Neon once into a
+  local SQLite copy and never refreshed it, so the Production webhook
+  instance could miss an order created on Preview and the Preview poller
+  could miss a capture flushed by the webhook. The old flush also deleted
+  each dirty table in Neon and reinserted the instance copy, which could
+  erase another instance's newer rows.
+- Fix: payment tables refresh from Neon before webhook / reconcile /
+  intention / status / admin payments and on the payment-status and
+  confirmation pages; flush is row-level (trigger-tracked upserts and
+  deletes only); durable boundaries are serialized per instance; webhook
+  outcomes are logged without secrets; TOKEN callbacks are acknowledged
+  with no mutation.
+- Legitimate reconciliation fallback: `POST /api/payments/paymob/reconcile`
+  accepts the signed GET response-callback parameters from the return URL,
+  verifies HMAC-SHA512 over the same 20 fields server-side, checks amount,
+  currency, reference and integration against the stored attempt/order, and
+  processes idempotently on the transaction id. Unsigned or tampered
+  parameters capture nothing (covered by tests, 27/27).
+- Remaining proof for T26: this order (or a new Sandbox transaction)
+  reaching `captured`, surviving a redeploy, and appearing in admin
+  payments. Until then T26 stays DOING.

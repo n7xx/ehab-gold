@@ -11,6 +11,7 @@ import {
 import { getDb, toPlain } from "@/lib/db";
 import { getOwnerToken, getSessionUser } from "@/lib/auth";
 import PaymentStatusPoller from "../PaymentStatusPoller";
+import { refreshTablesFromPostgres, PAYMENT_REFRESH_TABLES } from "@/lib/pg-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +101,8 @@ export default async function PaymentStatusPage({
   let orderNumber: string | null = null;
 
   if (orderId) {
+    // Read the webhook-confirmed state from Neon, not a stale instance copy.
+    await refreshTablesFromPostgres(PAYMENT_REFRESH_TABLES).catch(() => undefined);
     const db = getDb();
     const order = toPlain<{
       id: string;

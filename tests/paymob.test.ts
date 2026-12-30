@@ -374,3 +374,78 @@ test("Webhook: signed failure marks failed; signed void marks voided; neither ca
   assert.equal(state("3")?.payment_status, "voided");
   assert.equal(state("3")?.invoice_number, null);
 });
+
+test("Reconcile: signed GET response params capture once; tampered params rejected", async () => {
+  const { hmac, webhook, db } = await load();
+  const conn = db.getDb();
+  seedOrderAndAttempt(db, "4");
+  const obj = sampleObj({
+    id: 987654324,
+    order: { id: 555000114, merchant_order_id: "pay_attempt_4" },
+    merchant_order_id: "pay_attempt_4",
+  });
+  const signed = hmac.computePaymobHmac(obj, HMAC_SECRET);
+  const params: Record<string, string> = {
+    id: "987654324",
+    amount_cents: "150000",
+    created_at: "2026-12-29T18:00:00.000000",
+    currency: "EGP",
+    error_occured: "false",
+    has_parent_transaction: "false",
+    integration_id: "1234567",
+    is_3d_secure: "true",
+    is_auth: "false",
+    is_capture: "false",
+    is_refunded: "false",
+    is_standalone_payment: "true",
+    is_voided: "false",
+    order_id: "555000114",
+    owner: "424242",
+    pending: "false",
+    "source_data.pan": "2346",
+    "source_data.sub_type": "MasterCard",
+    "source_data.type": "card",
+    success: "true",
+    merchant_order_id: "pay_attempt_4",
+    hmac: signed,
+  };
+  // Tampered amount with the original signature must not capture.
+  const tampered = webhook.processPaymobWebhook({
+    type: "TRANSACTION",
+    obj: webhook.paymobObjFromResponseParams({ ...params, amount_cents: "1" }),
+    receivedHmac: signed,
+    hmacSecret: HMAC_SECRET,
+    integrationIds: [1234567],
+    source: "response_callback",
+  });
+  assert.equal(tampered.code, "PAYMOB_HMAC_INVALID");
+
+  const first = webhook.processPaymobWebhook({
+    type: "TRANSACTION",
+    obj: webhook.paymobObjFromResponseParams(params),
+    receivedHmac: signed,
+    hmacSecret: HMAC_SECRET,
+    integrationIds: [1234567],
+    source: "response_callback",
+  });
+  assert.equal(first.paymentStatus, "captured");
+  assert.equal(first.orderId, "ord_paymob_4");
+
+  // A late webhook retry for the same transaction is an idempotent duplicate.
+  const retry = webhook.processPaymobWebhook({
+    type: "TRANSACTION",
+    obj,
+    receivedHmac: signed,
+    hmacSecret: HMAC_SECRET,
+    integrationIds: [1234567],
+  });
+  assert.equal(retry.duplicate, true);
+  const events = db.toPlain<{ c: number }>(
+    conn
+      .prepare(
+        "SELECT COUNT(*) AS c FROM payment_events WHERE provider = 'paymob' AND provider_event_id = 'paymob_txn_987654324'"
+      )
+      .get()
+  );
+  assert.equal(events?.c, 1);
+});

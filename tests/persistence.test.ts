@@ -27,3 +27,22 @@ test("every API mutation route is wrapped in durableMutation", () => {
     }
   }
 });
+
+test("payment boundaries refresh from Neon and flush is row-level", () => {
+  const sync = readFileSync("src/lib/pg-sync.ts", "utf8");
+  assert.match(sync, /refreshTablesFromPostgres/);
+  assert.match(sync, /PAYMENT_REFRESH_TABLES/);
+  assert.match(sync, /_dirty_rows/);
+  // The old whole-table delete-and-reinsert flush must not return: it let a
+  // stale instance erase rows another instance had just written.
+  assert.equal(sync.includes('DELETE FROM "${table}"`'), false);
+  for (const f of [
+    "src/app/api/payments/paymob/webhook/route.ts",
+    "src/app/api/payments/paymob/status/route.ts",
+    "src/app/api/payments/paymob/intention/route.ts",
+    "src/app/api/payments/paymob/reconcile/route.ts",
+    "src/app/api/v1/admin/payments/route.ts",
+  ]) {
+    assert.match(readFileSync(f, "utf8"), /PAYMENT_REFRESH_TABLES/, f);
+  }
+});
