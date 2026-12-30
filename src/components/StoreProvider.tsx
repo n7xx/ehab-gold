@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import { trackEvent } from "@/lib/analytics";
 const CartDrawer = dynamic(() => import("./CartDrawer").then((m) => m.CartDrawer), { ssr: false });
 
 export interface WishlistItemLocal {
@@ -52,6 +53,14 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const pathname = usePathname();
+  useEffect(() => {
+    if (!pathname) return;
+    const locale = pathname.includes("/en") ? "en" : "ar";
+    if (pathname.includes("/products/")) trackEvent("view_item", { locale, item_id: pathname.split("/products/")[1] });
+    else if (pathname.endsWith("/prices")) trackEvent("price_view", { locale });
+    else if (pathname.endsWith("/checkout")) trackEvent("begin_checkout", { locale });
+    else if (pathname.endsWith("/shop") || pathname.includes("/jewelry/") || pathname.includes("/bullion/")) trackEvent("view_item_list", { locale, list_id: pathname.split("/").pop() });
+  }, [pathname]);
   const firstPathRef = React.useRef(true);
 
   // EG-012: entering a product page starts at the top with focus on its

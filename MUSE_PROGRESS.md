@@ -249,3 +249,10 @@
 - Batch D/F: prices discovery بعيار وميزانية، حاسبة دهبي يساوي كام متعددة الصفوف، budget alert محلي بلا إرسال حقيقي، فجوة عالمية مخفية بلا مصدر مرخص، 3 مقالات learn أصلية، bridal guided ومقارنة، gifts steps، bullion compare/planner، size/engraving/exchange/repairs/contact/trust/track/cert/account/policies/branch.
 - أدلة: اختبارات 44/44 على قاعدة معزولة، lint بلا أخطاء (تحذيران سابقان)، typecheck وbuild ناجحان، sweep محلي 14 route 200، Gramaty حي 21k 5,540/5,520 وقت الفحص، سكرينات قبل 14 وبعد 17 في workspace/your_files/ehab-gold/audit-v2/.
 - حدود: صور SKU حقيقية وبيانات فرع وسياسات معتمدة ومستخدمون حقيقيون ومقتنياتي وزكاة وشارات ثقة موثقة BLOCKED مالك/بيانات. لا دفع حي ولا فهرسة.
+
+## تحقق Audit v2 المنهجي — 2026-12-30
+- CDP محلي: 34 route ×390/1366، overflow=0، unlabeled=0، consoleErrors=0؛ sweep 320/360/390/430/768/1024/1366/1440/1920 overflow=0؛ 41 سكرين في workspace/your_files/ehab-gold/audit-v2/verification/.
+- إصلاح فجوة: طبقة analytics خصوصية (consent صريح، حذف PII، بلا إرسال خارجي) لأحداث CV-E/CV-X، موصولة بعرض قائمة/منتج/أسعار/checkout.
+- اختبارات 45/45، lint بلا أخطاء (تحذيران سابقان)، typecheck وbuild ناجحان.
+- حي: Gramaty 21k 5,550/5,530 checked 2026-12-30T18:41Z، الموقع والأسعار والمتجر 200، /sa/ar 404، noindex ومؤشر العرض باقيان، لا دفع حي.
+- AUDIT_V2_TRACKER: 322 صفا، VERIFIED 275، BLOCKED 47، TODO 0، IMPLEMENTED_UNVERIFIED 0. الحظر فقط مالك/صور/سياسات/مستخدمون/بيانات ميدانية/أجهزة فعلية/اعتماد متخصص، بسبب مكتوب لكل صف.
