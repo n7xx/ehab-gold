@@ -20,8 +20,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
+import { parseDecimalInput } from "@/lib/arabic";
 import type { CatalogItemView } from "@/lib/store-service";
 import { useStore } from "./StoreProvider";
+import { buildSharePreview, validatePairCustomization } from "@/lib/ux-integrity";
+import { isIllustrativeImage } from "./ProductCard";
 
 type BridalCat = "bands" | "rings" | "necklaces" | "earrings" | "bracelets" | "bangles";
 
@@ -63,7 +66,9 @@ export function BridalBuilderClient({
   const router = useRouter();
   const { refreshCart, toast } = useStore();
 
-  const [manualBudget, setBudgetEgp] = useState<number | null>(null);
+  const [budgetInput, setBudgetInput] = useState<string | null>(null);
+  const [lastValidBudget, setLastValidBudget] = useState<number | null>(null);
+  const [history, setHistory] = useState<Array<{ items: CatalogItemView[]; pinned: Record<string, boolean> }>>([]);
   // Budget handed over locally from the prices page (sessionStorage, never URL).
   const handedBudget = useSyncExternalStore(
     () => () => {},
@@ -75,7 +80,18 @@ export function BridalBuilderClient({
     },
     () => null
   );
-  const budgetEgp = manualBudget ?? handedBudget ?? 100000;
+  const parsedBudgetInput = budgetInput === null ? null : parseDecimalInput(budgetInput);
+  const budgetInputInvalid = budgetInput !== null && (parsedBudgetInput === null || parsedBudgetInput <= 0);
+  // UX-027: an invalid budget never recomputes surfaces from zero; the board
+  // stays on the last valid budget and is labelled as such.
+  const budgetEgp = budgetInputInvalid
+    ? lastValidBudget ?? handedBudget ?? 100000
+    : parsedBudgetInput ?? handedBudget ?? 100000;
+  const onBudgetChange = (raw: string) => {
+    setBudgetInput(raw);
+    const parsed = parseDecimalInput(raw);
+    if (parsed !== null && parsed > 0) setLastValidBudget(parsed);
+  };
   const [taste, setTaste] = useState<"classic" | "oriental" | "soft" | "geometric" | "luxury">("classic");
   const [priorities, setPriorities] = useState<BridalCat[]>(["bands", "rings", "necklaces", "earrings", "bracelets"]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>(initialSuggestions);
@@ -92,14 +108,44 @@ export function BridalBuilderClient({
   const [shareTitle, setShareTitle] = useState(isAr ? "شبكتي — اختيارات قصر إيهاب" : "My Shabka — Ehab Gold Picks");
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
+  const [createdExpiresAt, setCreatedExpiresAt] = useState<string | null>(null);
+  const [allowVoting, setAllowVoting] = useState(true);
+  const [expiresInDays, setExpiresInDays] = useState(7);
+  const [printHidePrices, setPrintHidePrices] = useState(true);
+  // Pair-band sizes must be chosen before any bulk add (UX-003/DU-FLOW-2).
+  const [pairSizes, setPairSizes] = useState({ sizeHis: "", sizeHer: "", engraveHis: "", engraveHer: "" });
+  const [pairTouched, setPairTouched] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const budgetMinor = budgetEgp * 100;
-  const budgetPct = budgetMinor > 0 ? Math.min(100, Math.round((boardItems.reduce((a, i) => a + i.priceMinor, 0) / budgetMinor) * 100)) : 0;
   const totalMinor = useMemo(() => boardItems.reduce((a, i) => a + i.priceMinor, 0), [boardItems]);
+  // UX-028: bar is capped visually, the stated percentage is the real one.
+  const rawBudgetPct = budgetMinor > 0 ? Math.round((totalMinor / budgetMinor) * 100) : 0;
+  const budgetPct = Math.min(100, rawBudgetPct);
   const totalWorkMinor = useMemo(() => boardItems.reduce((a, i) => a + i.workmanshipMinor, 0), [boardItems]);
   const diffMinor = budgetMinor - totalMinor;
   const isOver = diffMinor < 0;
+  // UX-029: completeness against the chosen essential categories.
+  const coveredCats = priorities.filter((cat) => boardItems.some((i) => i.categorySlug === cat));
+  const missingCats = priorities.filter((cat) => !boardItems.some((i) => i.categorySlug === cat));
+  const boardPieceCount = boardItems.reduce((a, i) => a + i.pieceCount, 0);
+  const pinnedTotalMinor = boardItems.filter((i) => pinnedIds[i.id]).reduce((a, i) => a + i.priceMinor, 0);
+  const pinnedOverBudget = pinnedTotalMinor > budgetMinor;
+  const pushHistory = () => setHistory((prev) => [...prev.slice(-9), { items: boardItems, pinned: pinnedIds }]);
+  const undoBoard = () => {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setHistory((prev) => prev.slice(0, -1));
+    setBoardItems(last.items);
+    setPinnedIds(last.pinned);
+    toast(isAr ? "رجعنا لتشكيلتك اللي قبل التعديل" : "Restored your previous suite", "success");
+  };
+  const availabilityLabel = (state: CatalogItemView["availabilityState"]) =>
+    state === "in_stock" ? (isAr ? "متاحة بالسيوف" : "In stock • El-Seyouf")
+    : state === "transfer" ? (isAr ? "تُطلب بالنقل بعد التأكيد" : "Branch transfer after confirmation")
+    : state === "made_to_order" ? (isAr ? "تصنيع حسب الطلب" : "Made to order")
+    : isAr ? "نفدت مؤقتًا" : "Out of stock";
+  const signedMoney = (minor: number) => `${minor > 0 ? "+" : ""}${formatMoney(minor, locale)}`;
 
   const gramsByKarat = useMemo(() => {
     const map: Record<number, number> = {};
@@ -128,6 +174,7 @@ export function BridalBuilderClient({
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.suggestions?.length > 0) {
+        pushHistory();
         setSuggestions(json.suggestions);
         setActiveKey(json.suggestions[0].key);
         setBoardItems(json.suggestions[0].items);
@@ -160,6 +207,7 @@ export function BridalBuilderClient({
   };
 
   const removeItem = (id: string) => {
+    pushHistory();
     setBoardItems((prev) => prev.filter((x) => x.id !== id));
   };
 
@@ -173,6 +221,7 @@ export function BridalBuilderClient({
   }, [swapCat, boardItems, initialCatalog]);
 
   const applySwap = (candidate: CatalogItemView) => {
+    pushHistory();
     setBoardItems((prev) => prev.map((i) => (i.categorySlug === candidate.categorySlug ? candidate : i)));
     setSwapCat(null);
     const nextTotal = boardItems.reduce(
@@ -213,7 +262,8 @@ export function BridalBuilderClient({
           })),
           createShareLink: true,
           hidePrices,
-          allowVoting: true,
+          allowVoting,
+          expiresInDays,
         }),
       });
       const json = await res.json();
@@ -221,6 +271,7 @@ export function BridalBuilderClient({
         const url = `${window.location.origin}${base}/share/${json.shareToken}`;
         setCreatedShareUrl(url);
         setCreatedToken(json.shareToken);
+        setCreatedExpiresAt(json.expiresAt ?? null);
         toast(isAr ? "تم إنشاء رابط المشاركة الخاص" : "Private share link created", "success");
       }
     } finally {
@@ -234,13 +285,24 @@ export function BridalBuilderClient({
     if (res.ok) {
       setCreatedShareUrl(null);
       setCreatedToken(null);
+      setCreatedExpiresAt(null);
       toast(isAr ? "تم إلغاء رابط المشاركة فورًا — نسختك محفوظة" : "Share link revoked immediately", "warning");
     }
   };
 
+  const pairItem = boardItems.find((i) => i.isPairBands);
+  const pairValidation = pairItem ? validatePairCustomization(pairSizes) : null;
+
   const handleAddAllToCart = async () => {
+    if (pairItem && pairValidation && !pairValidation.ok) {
+      setPairTouched(true);
+      toast(isAr ? pairValidation.messageAr : pairValidation.messageEn, "warning");
+      document.getElementById(pairValidation.field === "sizeHer" ? "bridal-pair-her" : "bridal-pair-his")?.focus();
+      return;
+    }
     setBusy(true);
     let added = 0;
+    const failed: string[] = [];
     try {
       for (const it of boardItems) {
         const res = await fetch("/api/v1/cart", {
@@ -251,23 +313,31 @@ export function BridalBuilderClient({
             variantId: it.defaultVariantId,
             unitId: it.defaultUnitId,
             quantity: 1,
+            options: it.isPairBands && pairValidation?.ok ? { ...pairValidation.value } : {},
           }),
         });
         if (res.ok) added++;
+        else failed.push(isAr ? it.nameAr : it.nameEn);
       }
       await refreshCart();
-      toast(
-        isAr ? `أُضيفت ${added} قطع متاحة إلى السلة` : `Added ${added} available pieces to bag`,
-        "success"
-      );
-      router.push(`${base}/cart`);
+      if (failed.length === 0) {
+        toast(isAr ? `أُضيفت ${added} وحدات بيع إلى السلة` : `Added ${added} sale units to bag`, "success");
+        router.push(`${base}/cart`);
+      } else {
+        toast(
+          isAr
+            ? `أُضيفت ${added}، وتعذرت إضافة: ${failed.join("، ")}. راجعي التوفر والمقاسات قبل إعادة المحاولة.`
+            : `Added ${added}; could not add: ${failed.join(", ")}. Check availability and sizes before retrying.`,
+          "warning"
+        );
+      }
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="container section-tight bridal-page">
+    <div className={`container section-tight bridal-page ${printHidePrices ? "print-hide-prices" : ""}`}>
       <div className="section-header">
         <div>
           <span className="eyebrow">{isAr ? "التجربة الرئيسية • قصر إيهاب" : "Signature Builder"}</span>
@@ -278,10 +348,16 @@ export function BridalBuilderClient({
               : "Start with your budget (e.g., 100,000 EGP). Pinning locks design choice only—inventory is held at checkout or booking."}
           </p>
         </div>
-        <button type="button" className="btn btn-outline btn-sm no-print" onClick={() => window.print()}>
-          <Printer size={15} />
-          {isAr ? "طباعة ملخص PDF" : "Print Summary PDF"}
-        </button>
+        <div className="flex-col gap-1 no-print">
+          <button type="button" className="btn btn-outline btn-sm" style={{ minHeight: 44 }} onClick={() => window.print()}>
+            <Printer size={15} />
+            {isAr ? "طباعة ملخص PDF" : "Print Summary PDF"}
+          </button>
+          <label className="flex items-center gap-2 text-xs text-secondary">
+            <input type="checkbox" checked={printHidePrices} onChange={(e) => setPrintHidePrices(e.target.checked)} />
+            {isAr ? "إخفاء الأسعار والميزانية من نسخة الطباعة/PDF" : "Hide prices and budget in the print/PDF copy"}
+          </label>
+        </div>
       </div>
 
       {initialCatalog.some((i) => i.rateStatus === "demo") && (
@@ -315,13 +391,20 @@ export function BridalBuilderClient({
             </label>
             <input
               id="bridal-budget"
-              type="number"
-              className="input tabular bridal-budget-input" inputMode="numeric"
-              value={budgetEgp}
-              min={0}
-              step={5000}
-              onChange={(e) => setBudgetEgp(Math.max(0, Number(e.target.value) || 0))}
+              type="text"
+              className="input tabular bridal-budget-input" inputMode="decimal"
+              value={budgetInput ?? String(budgetEgp)}
+              aria-invalid={budgetInputInvalid}
+              aria-describedby={budgetInputInvalid ? "bridal-budget-error" : undefined}
+              onChange={(e) => onBudgetChange(e.target.value)}
             />
+            {budgetInputInvalid && (
+              <p id="bridal-budget-error" className="field-error" role="alert">
+                {isAr
+                  ? `الميزانية غير صالحة. العرض الحالي لسه على آخر ميزانية صحيحة ${formatMoney(budgetMinor, locale)} ومش هيتحدث لحد ما تكتبي رقمًا موجبًا.`
+                  : `Invalid budget. The board still uses your last valid budget ${formatMoney(budgetMinor, locale)} until you enter a positive number.`}
+              </p>
+            )}
           </div>
 
           <div className="field">
@@ -370,6 +453,7 @@ export function BridalBuilderClient({
             aria-pressed={activeKey === sg.key}
             className={`bridal-proposal ${activeKey === sg.key ? "is-active" : ""}`}
             onClick={() => {
+              pushHistory();
               setActiveKey(sg.key);
               setBoardItems(sg.items);
             }}
@@ -382,7 +466,16 @@ export function BridalBuilderClient({
                   ? isAr ? `تتجاوز الميزانية الحالية بمقدار ${formatMoney(sg.totalMinor - budgetMinor, locale)} — أعيدي التوليد أو ارفعي السقف.` : `Exceeds the current budget by ${formatMoney(sg.totalMinor - budgetMinor, locale)} — regenerate or raise the ceiling.`
                   : isAr ? sg.reasonAr : sg.reasonEn}
             </span>
-            <bdi className="tabular price-nowrap bridal-proposal-price">{formatMoney(sg.totalMinor, locale)}</bdi>
+            <span className="text-xs text-muted">
+              {(() => {
+                const covered = priorities.filter((cat) => sg.items.some((i) => i.categorySlug === cat));
+                const missing = priorities.filter((cat) => !sg.items.some((i) => i.categorySlug === cat));
+                return isAr
+                  ? `اكتمال ${covered.length}/${priorities.length} فئات أساسية${missing.length ? ` — ناقص: ${missing.map((c) => CAT_LABELS[c][0]).join("، ")}` : " — كاملة"} • ${sg.items.length} وحدات بيع / ${sg.items.reduce((a, i) => a + i.pieceCount, 0)} قطعة`
+                  : `Completeness ${covered.length}/${priorities.length} essential categories${missing.length ? ` — missing: ${missing.map((c) => CAT_LABELS[c][1]).join(", ")}` : " — complete"} • ${sg.items.length} sale units / ${sg.items.reduce((a, i) => a + i.pieceCount, 0)} pieces`;
+              })()}
+            </span>
+            <bdi className="tabular price-nowrap bridal-proposal-price print-price">{formatMoney(sg.totalMinor, locale)}</bdi>
           </button>
         ))}
       </div>
@@ -409,7 +502,10 @@ export function BridalBuilderClient({
                   <td className="tabular font-bold">{formatMoney(sg.totalMinor, locale)}</td>
                   <td className="tabular">{formatMoney(sg.workmanshipMinor, locale)}</td>
                   <td className="tabular">{formatGrams(Object.values(sg.gramsByKarat).reduce((a, b) => a + b, 0), locale)}</td>
-                  <td className="tabular">{formatMoney(sg.remainingMinor, locale)}</td>
+                  <td className="tabular" style={{ color: budgetMinor - sg.totalMinor < 0 ? "#982F37" : undefined, fontWeight: 600 }}>
+                    {signedMoney(budgetMinor - sg.totalMinor)}
+                    {budgetMinor - sg.totalMinor < 0 ? (isAr ? " تجاوز" : " over") : (isAr ? " متبقي" : " left")}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -421,8 +517,27 @@ export function BridalBuilderClient({
       <div className="split-layout bridal-layout">
         <div>
           <h2 className="bridal-board-title">
-            {isAr ? `لوحة الاختيار (${boardItems.length} قطع)` : `Your Suite Board (${boardItems.length} pieces)`}
+            {isAr
+              ? `لوحة الاختيار (${boardItems.length} وحدات بيع / ${boardPieceCount} قطعة فعلية)`
+              : `Your Suite Board (${boardItems.length} sale units / ${boardPieceCount} physical pieces)`}
           </h2>
+          <p className="text-sm text-secondary" role="status">
+            {isAr
+              ? `اكتمال الفئات الأساسية ${coveredCats.length}/${priorities.length}${missingCats.length ? ` — ناقص: ${missingCats.map((c) => CAT_LABELS[c][0]).join("، ")}. دي مش خطة كاملة لحد ما تتغطى.` : " — كل الفئات الأساسية متغطية."}`
+              : `Essential completeness ${coveredCats.length}/${priorities.length}${missingCats.length ? ` — missing: ${missingCats.map((c) => CAT_LABELS[c][1]).join(", ")}. Not a complete plan yet.` : " — all essentials covered."}`}
+          </p>
+          {history.length > 0 && (
+            <button type="button" className="btn btn-outline btn-sm mb-4" style={{ minHeight: 44 }} onClick={undoBoard}>
+              {isAr ? "تراجع عن آخر تعديل" : "Undo last change"}
+            </button>
+          )}
+          {pinnedOverBudget && (
+            <div className="callout callout-error mb-4" role="alert">
+              {isAr
+                ? `القطع المثبّتة لوحدها ${formatMoney(pinnedTotalMinor, locale)} وتتجاوز الميزانية بمقدار ${formatMoney(pinnedTotalMinor - budgetMinor, locale)}. فكّي تثبيت قطعة واحدة على الأقل أو ارفعي السقف؛ مش هنغيّر اختيارك تلقائيًا.`
+                : `Pinned pieces alone total ${formatMoney(pinnedTotalMinor, locale)}, exceeding the budget by ${formatMoney(pinnedTotalMinor - budgetMinor, locale)}. Unpin at least one or raise the ceiling; we will not change your picks automatically.`}
+            </div>
+          )}
           <div className="bridal-board">
             {boardItems.map((it) => {
               const pinned = Boolean(pinnedIds[it.id]);
@@ -432,11 +547,20 @@ export function BridalBuilderClient({
                   className={`panel bridal-item ${pinned ? "is-pinned" : ""}`}
                 >
                   <div className="bridal-item-main">
-                    <Image
-                      src={it.imageUrl}
-                      alt={isAr ? it.nameAr : it.nameEn}
-                      className="bridal-item-img"
-                     width={84} height={100} />
+                    <span style={{ position: "relative", display: "inline-block" }}>
+                      <Image
+                        src={it.imageUrl}
+                        alt={isIllustrativeImage(it.imageUrl)
+                          ? isAr ? `صورة توضيحية: ${it.nameAr}` : `Illustrative photo: ${it.nameEn}`
+                          : isAr ? it.nameAr : it.nameEn}
+                        className="bridal-item-img"
+                       width={84} height={100} />
+                      {isIllustrativeImage(it.imageUrl) && (
+                        <span className="badge badge-illustrative product-illustrative" style={{ fontSize: 10 }}>
+                          {isAr ? "توضيحية" : "Illustrative"}
+                        </span>
+                      )}
+                    </span>
                     <div>
                       <span className="bridal-item-meta">
                         {isAr ? CAT_LABELS[it.categorySlug as BridalCat]?.[0] ?? it.categorySlug : it.categorySlug} • {it.karat}K
@@ -444,10 +568,10 @@ export function BridalBuilderClient({
                       <div className="bridal-item-name">{isAr ? it.nameAr : it.nameEn}</div>
                       <div className="bridal-item-price-line">
                         <bdi className="tabular">{formatGrams(it.billableMicroGrams, locale)}</bdi> •{" "}
-                        <bdi className="tabular price-nowrap bridal-item-price">{formatMoney(it.priceMinor, locale)}</bdi>
+                        <bdi className="tabular price-nowrap bridal-item-price print-price">{formatMoney(it.priceMinor, locale)}</bdi>
                       </div>
                       <div className="bridal-item-availability">
-                        {isAr ? "متاحة بالسيوف" : "In stock • El-Seyouf"}
+                        {availabilityLabel(it.availabilityState)}
                       </div>
                     </div>
                   </div>
@@ -456,7 +580,7 @@ export function BridalBuilderClient({
                     <button
                       type="button"
                       title={isAr ? "تثبيت التصميم فقط، لا يحجز القطعة بالمخزون" : "Locks the design choice only; does not reserve stock"}
-                      aria-label={pinned ? (isAr ? "إلغاء تثبيت التصميم" : "Unpin design") : (isAr ? "تثبيت التصميم فقط" : "Pin design only")}
+                      aria-label={pinned ? (isAr ? `إلغاء تثبيت ${it.nameAr}` : `Unpin ${it.nameEn}`) : (isAr ? `تثبيت تصميم ${it.nameAr} فقط، بدون حجز مخزون` : `Pin design of ${it.nameEn} only, no stock reservation`)}
                       aria-pressed={pinned}
                       className={`btn btn-sm bridal-action ${pinned ? "btn-dark" : "btn-outline"}`}
                       onClick={() => togglePin(it.id)}
@@ -467,6 +591,8 @@ export function BridalBuilderClient({
                     <button
                       type="button"
                       className="btn btn-outline btn-sm bridal-action"
+                      style={{ minHeight: 44 }}
+                      aria-label={isAr ? `تبديل ${it.nameAr}` : `Swap ${it.nameEn}`}
                       onClick={() => setSwapCat(it.categorySlug)}
                     >
                       <RefreshCw size={14} />
@@ -474,8 +600,8 @@ export function BridalBuilderClient({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-outline btn-sm bridal-action bridal-action--icon"
-                      aria-label={isAr ? "حذف القطعة" : "Remove piece"}
+                      className="btn btn-outline btn-sm bridal-action bridal-action--icon" style={{ minHeight: 44, minWidth: 44 }}
+                      aria-label={isAr ? `حذف ${it.nameAr} من التشكيلة` : `Remove ${it.nameEn} from suite`}
                       onClick={() => removeItem(it.id)}
                     >
                       <Trash2 size={14} color="#982F37" />
@@ -493,32 +619,45 @@ export function BridalBuilderClient({
           <div className="bridal-summary-rows">
             <div className="bridal-summary-row">
               <span>{isAr ? "الميزانية المحددة" : "Budget"}</span>
-              <bdi className="tabular price-nowrap font-semibold">{formatMoney(budgetMinor, locale)}</bdi>
+              <bdi className="tabular price-nowrap font-semibold print-price">{formatMoney(budgetMinor, locale)}</bdi>
             </div>
             <div
               role="progressbar"
               aria-valuenow={budgetPct}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label={isAr ? `استخدمت ${budgetPct}% من الميزانية` : `${budgetPct}% of budget used`}
+              aria-label={isAr ? `استخدمت ${rawBudgetPct}% من الميزانية` : `${rawBudgetPct}% of budget used`}
+              aria-valuetext={isAr ? `${rawBudgetPct}% من الميزانية` : `${rawBudgetPct}% of budget`}
               style={{ height: 10, borderRadius: 999, background: "var(--ivory)", border: "1px solid var(--border)", overflow: "hidden" }}
             >
               <div style={{ width: `${budgetPct}%`, height: "100%", background: isOver ? "#982F37" : "#79531D" }} />
             </div>
-            <div className="text-xs text-muted">{isAr ? `${budgetPct}% من ميزانيتك` : `${budgetPct}% of your budget`}</div>
+            <div className="text-xs text-muted print-price">
+              {isAr
+                ? `${rawBudgetPct}% من ميزانيتك${rawBudgetPct > 100 ? ` — يعني تجاوز بمقدار ${formatMoney(Math.abs(diffMinor), locale)}` : ""}`
+                : `${rawBudgetPct}% of your budget${rawBudgetPct > 100 ? ` — over by ${formatMoney(Math.abs(diffMinor), locale)}` : ""}`}
+            </div>
+            <div className="bridal-summary-row">
+              <span>{isAr ? "المتبقي بإشارة (+/-)" : "Signed remainder (+/-)"}</span>
+              <bdi className="tabular font-semibold print-price" style={{ color: isOver ? "#982F37" : undefined }}>{signedMoney(diffMinor)}</bdi>
+            </div>
+            <div className="bridal-summary-row">
+              <span>{isAr ? "اكتمال الفئات" : "Category completeness"}</span>
+              <bdi className="tabular font-semibold">{coveredCats.length}/{priorities.length}</bdi>
+            </div>
             <div className="bridal-summary-row bridal-summary-total">
               <span>{isAr ? "إجمالي التشكيلة" : "Suite Total"}</span>
-              <bdi className="tabular price-nowrap bridal-summary-total-value">{formatMoney(totalMinor, locale)}</bdi>
+              <bdi className="tabular price-nowrap bridal-summary-total-value print-price">{formatMoney(totalMinor, locale)}</bdi>
             </div>
             <div className="bridal-summary-row">
               <span>{isAr ? "إجمالي المصنعية" : "Total Workmanship"}</span>
-              <bdi className="tabular price-nowrap">{formatMoney(totalWorkMinor, locale)}</bdi>
+              <bdi className="tabular price-nowrap print-price">{formatMoney(totalWorkMinor, locale)}</bdi>
             </div>
             <hr className="divider" />
 
             {/* Over / Under Alert */}
             {isOver ? (
-              <div className="callout callout-error text-sm">
+              <div className="callout callout-error text-sm print-price">
                 <AlertTriangle size={18} style={{ flexShrink: 0 }} />
                 <div>
                   <strong>{isAr ? "تجاوزت الميزانية!" : "Over Budget!"}</strong>
@@ -530,7 +669,7 @@ export function BridalBuilderClient({
                 </div>
               </div>
             ) : (
-              <div className="callout callout-success text-sm">
+              <div className="callout callout-success text-sm print-price">
                 <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
                 <div>
                   <strong>{isAr ? "ضمن ميزانيتك!" : "Within Budget!"}</strong>
@@ -562,6 +701,43 @@ export function BridalBuilderClient({
               <Share2 size={16} />
               {isAr ? "احفظي وشاركي مع العيلة" : "Save & Share Privately"}
             </button>
+            {pairItem && (
+              <div className="panel-ivory" style={{ padding: 12 }}>
+                <div className="font-semibold text-sm mb-2">
+                  {isAr ? `مقاسا زوج الدبل قبل الإضافة الجماعية — ${pairItem.nameAr}` : `Pair band sizes before bulk add — ${pairItem.nameEn}`}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <div className="field">
+                    <label className="field-label text-xs" htmlFor="bridal-pair-his">{isAr ? "مقاس الدبلة الأولى" : "Band 1 size"}</label>
+                    <input id="bridal-pair-his" className="input tabular" inputMode="decimal" placeholder={isAr ? "مثال ٢٠" : "e.g. 20"}
+                      aria-invalid={Boolean(pairTouched && pairValidation && !pairValidation.ok && pairValidation.field === "sizeHis")}
+                      value={pairSizes.sizeHis} onChange={(e) => setPairSizes((v) => ({ ...v, sizeHis: e.target.value }))} />
+                  </div>
+                  <div className="field">
+                    <label className="field-label text-xs" htmlFor="bridal-pair-her">{isAr ? "مقاس الدبلة الثانية" : "Band 2 size"}</label>
+                    <input id="bridal-pair-her" className="input tabular" inputMode="decimal" placeholder={isAr ? "مثال ١٥" : "e.g. 15"}
+                      aria-invalid={Boolean(pairTouched && pairValidation && !pairValidation.ok && pairValidation.field === "sizeHer")}
+                      value={pairSizes.sizeHer} onChange={(e) => setPairSizes((v) => ({ ...v, sizeHer: e.target.value }))} />
+                  </div>
+                  <div className="field">
+                    <label className="field-label text-xs" htmlFor="bridal-engrave-his">{isAr ? "نقش الأولى (اختياري)" : "Engraving 1 (optional)"}</label>
+                    <input id="bridal-engrave-his" className="input" value={pairSizes.engraveHis}
+                      onChange={(e) => setPairSizes((v) => ({ ...v, engraveHis: e.target.value }))} />
+                  </div>
+                  <div className="field">
+                    <label className="field-label text-xs" htmlFor="bridal-engrave-her">{isAr ? "نقش الثانية (اختياري)" : "Engraving 2 (optional)"}</label>
+                    <input id="bridal-engrave-her" className="input" value={pairSizes.engraveHer}
+                      onChange={(e) => setPairSizes((v) => ({ ...v, engraveHer: e.target.value }))} />
+                  </div>
+                </div>
+                <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
+                  {isAr ? "مقاس صحيح أو نص مقاس بين 14 و22 لكل دبلة. من غير المقاسين الإضافة الجماعية متوقفة، ومش هنخمّن مقاسًا." : "Whole or half sizes 14–22 for each band. Bulk add stays blocked without both; we never guess a size."}
+                </p>
+                {pairTouched && pairValidation && !pairValidation.ok && (
+                  <p className="field-error" role="alert">{isAr ? pairValidation.messageAr : pairValidation.messageEn}</p>
+                )}
+              </div>
+            )}
             <button type="button" className="btn btn-dark w-full" disabled={busy || boardItems.length === 0 || isOver} onClick={handleAddAllToCart}>
               <ShoppingBag size={16} />
               {isAr ? "أضيفي المتاح للسلة" : "Add Available to Bag"}
@@ -621,21 +797,41 @@ export function BridalBuilderClient({
                 const current = boardItems.find((i) => i.categorySlug === swapCat);
                 const priceDelta = cand.priceMinor - (current?.priceMinor ?? 0);
                 const gramDelta = cand.billableMicroGrams - (current?.billableMicroGrams ?? 0);
+                const workDelta = cand.workmanshipMinor - (current?.workmanshipMinor ?? 0);
+                const resultingTotal = totalMinor + priceDelta;
                 return (
                   <div key={cand.id} className="panel bridal-swap-item">
                     <div className="bridal-swap-main">
-                      <Image src={cand.imageUrl} alt="" className="bridal-swap-img" width={58} height={70} />
+                      <span style={{ position: "relative", display: "inline-block" }}>
+                        <Image src={cand.imageUrl}
+                          alt={isIllustrativeImage(cand.imageUrl)
+                            ? isAr ? `صورة توضيحية: ${cand.nameAr}` : `Illustrative photo: ${cand.nameEn}`
+                            : isAr ? cand.nameAr : cand.nameEn}
+                          className="bridal-swap-img" width={58} height={70} />
+                        {isIllustrativeImage(cand.imageUrl) && (
+                          <span className="badge badge-illustrative product-illustrative" style={{ fontSize: 9 }}>
+                            {isAr ? "توضيحية" : "Illustrative"}
+                          </span>
+                        )}
+                      </span>
                       <div>
                         <div className="bridal-swap-name">{isAr ? cand.nameAr : cand.nameEn}</div>
                         <div className="bridal-swap-meta tabular">
                           {formatMoney(cand.priceMinor, locale)} • {formatGrams(cand.billableMicroGrams, locale)}
                         </div>
                         <div className={`text-xs font-semibold tabular ${priceDelta > 0 ? "text-burgundy" : "text-emerald"}`}>
-                          {priceDelta > 0 ? "+" : ""}{formatMoney(priceDelta, locale)} ({gramDelta > 0 ? "+" : ""}{formatGrams(gramDelta, locale)})
+                          {signedMoney(priceDelta)} ({gramDelta > 0 ? "+" : ""}{formatGrams(gramDelta, locale)})
+                        </div>
+                        <div className="text-xs text-muted tabular">
+                          {isAr
+                            ? `عيار ${cand.karat} • مصنعية ${signedMoney(workDelta)} • ${availabilityLabel(cand.availabilityState)} • الإجمالي بعد التبديل ${formatMoney(resultingTotal, locale)} (${resultingTotal > budgetMinor ? `تجاوز ${formatMoney(resultingTotal - budgetMinor, locale)}` : `متبقي ${formatMoney(budgetMinor - resultingTotal, locale)}`})`
+                            : `${cand.karat}K • workmanship ${signedMoney(workDelta)} • ${availabilityLabel(cand.availabilityState)} • total after swap ${formatMoney(resultingTotal, locale)} (${resultingTotal > budgetMinor ? `over by ${formatMoney(resultingTotal - budgetMinor, locale)}` : `${formatMoney(budgetMinor - resultingTotal, locale)} left`})`}
                         </div>
                       </div>
                     </div>
-                    <button type="button" className="btn btn-dark btn-sm bridal-action" onClick={() => applySwap(cand)}>
+                    <button type="button" className="btn btn-dark btn-sm bridal-action" style={{ minHeight: 44 }}
+                      aria-label={isAr ? `اعتماد ${cand.nameAr} بديلًا` : `Select ${cand.nameEn} as replacement`}
+                      onClick={() => applySwap(cand)}>
                       {isAr ? "اعتماد البديل" : "Select"}
                     </button>
                   </div>
@@ -646,46 +842,127 @@ export function BridalBuilderClient({
         </div>
       )}
 
-      {/* Share Modal */}
-      {shareOpen && (
+      {/* Share Modal: preview exactly what guests see before creating */}
+      {shareOpen && (() => {
+        const preview = buildSharePreview(
+          boardItems.map((i) => ({
+            productId: i.id, nameAr: i.nameAr, nameEn: i.nameEn,
+            imageUrl: i.imageUrl, karat: i.karat, priceMinor: i.priceMinor,
+          })),
+          { hidePrices, budgetMinor, allowVoting, expiresInDays }
+        );
+        return (
         <div className="modal-backdrop" onClick={() => setShareOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" role="dialog" aria-modal="true"
+            aria-label={isAr ? "مشاركة الشبكة بخصوصية" : "Private family sharing"}
+            style={{ maxHeight: "92vh", overflowY: "auto" }}
+            onClick={(e) => e.stopPropagation()}>
             <h3 className="mb-3">{isAr ? "مشاركة الشبكة بخصوصية" : "Private Family Sharing"}</h3>
             {!createdShareUrl ? (
               <div className="flex-col gap-4">
                 <div className="field">
-                  <label className="field-label">{isAr ? "عنوان التشكيلة" : "Suite Title"}</label>
-                  <input className="input" value={shareTitle} onChange={(e) => setShareTitle(e.target.value)} />
+                  <label className="field-label" htmlFor="share-title">{isAr ? "عنوان التشكيلة" : "Suite Title"}</label>
+                  <input id="share-title" className="input" value={shareTitle} onChange={(e) => setShareTitle(e.target.value)} />
                 </div>
                 <label className="bridal-check">
                   <input type="checkbox" checked={hidePrices} onChange={(e) => setHidePrices(e.target.checked)} />
                   <span>
                     {isAr
-                      ? "إخفاء الأسعار والميزانية من الخادم ومن المعاينات تمامًا"
-                      : "Strip prices & budget completely server-side"}
+                      ? "إخفاء الأسعار والميزانية من رابط المشاركة ومن المعاينة تمامًا (تُحذف من بيانات الخادم، مش بس من العرض)"
+                      : "Hide prices and budget from the share link and preview completely (removed from the server payload, not just unrendered)"}
                   </span>
                 </label>
-                <div className="flex gap-2">
-                  <button type="button" className="btn btn-primary" disabled={busy} onClick={handleSaveAndShare}>
-                    {isAr ? "إنشاء رابط مشاركة صالح 7 أيام" : "Generate 7-Day Link"}
+                <label className="bridal-check">
+                  <input type="checkbox" checked={allowVoting} onChange={(e) => setAllowVoting(e.target.checked)} />
+                  <span>
+                    {isAr
+                      ? "السماح للمدعوين بالتصويت على القطعة المفضلة (عرض وتصويت فقط، لا تعديل على تشكيلتك)"
+                      : "Let guests vote for a favorite (read and vote only, never edit your suite)"}
+                  </span>
+                </label>
+                <div className="field">
+                  <label className="field-label" htmlFor="share-expiry">{isAr ? "صلاحية الرابط" : "Link expiry"}</label>
+                  <select id="share-expiry" className="select" value={expiresInDays}
+                    onChange={(e) => setExpiresInDays(Number(e.target.value))}>
+                    <option value={1}>{isAr ? "يوم واحد" : "1 day"}</option>
+                    <option value={7}>{isAr ? "7 أيام" : "7 days"}</option>
+                    <option value={30}>{isAr ? "30 يومًا" : "30 days"}</option>
+                  </select>
+                  <span className="text-xs text-muted">
+                    {isAr ? "بعد الانتهاء أو الإلغاء اليدوي الرابط يقف فورًا ونسختك الأصلية تفضل محفوظة." : "After expiry or manual revoke the link stops immediately; your original copy stays saved."}
+                  </span>
+                </div>
+                <div className="panel-ivory" style={{ padding: 12 }} aria-label={isAr ? "معاينة ما سيراه المدعوون" : "Preview of what guests will see"}>
+                  <div className="font-semibold text-sm mb-2">
+                    {isAr ? "معاينة المدعو قبل إنشاء الرابط" : "Guest preview before creating the link"}
+                  </div>
+                  <div className="text-sm font-bold">{shareTitle}</div>
+                  <div className="text-xs text-muted mb-2">
+                    {preview.hidePrices
+                      ? isAr ? "الأسعار والميزانية مخفية" : "Prices and budget hidden"
+                      : isAr ? `الميزانية ظاهرة: ${formatMoney(preview.budgetMinor ?? 0, locale)}` : `Budget shown: ${formatMoney(preview.budgetMinor ?? 0, locale)}`}
+                    {" • "}
+                    {preview.allowVoting
+                      ? isAr ? "التصويت مفعّل" : "Voting on"
+                      : isAr ? "التصويت متوقف، عرض فقط" : "Voting off, read only"}
+                    {" • "}
+                    {isAr ? `ينتهي بعد ${preview.expiresInDays} ${preview.expiresInDays === 1 ? "يوم" : "أيام"}` : `Expires in ${preview.expiresInDays} day(s)`}
+                  </div>
+                  <ul style={{ listStyle: "none", margin: 0, padding: 0 }} className="flex-col gap-2">
+                    {preview.items.map((i) => (
+                      <li key={i.productId} className="flex items-center gap-2 text-sm">
+                        <Image src={i.imageUrl}
+                          alt={isIllustrativeImage(i.imageUrl)
+                            ? isAr ? `صورة توضيحية: ${i.nameAr}` : `Illustrative photo: ${i.nameEn}`
+                            : isAr ? i.nameAr : i.nameEn}
+                          width={40} height={48} style={{ objectFit: "cover", borderRadius: 2 }} />
+                        <span>
+                          {isAr ? i.nameAr : i.nameEn} • {i.karat}K
+                          {isIllustrativeImage(i.imageUrl) ? (isAr ? " • صورة توضيحية" : " • Illustrative photo") : ""}
+                          {!preview.hidePrices && typeof i.priceMinor === "number"
+                            ? ` • ${formatMoney(i.priceMinor, locale)}`
+                            : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
+                    {isAr ? "لا بيانات شخصية في الرابط، ولا يُرسل لأي حد تلقائيًا. أنت اللي تنسخيه وتبعتيه." : "No personal data in the link, and it is never sent automatically. You copy and send it yourself."}
+                  </p>
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                  <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} disabled={busy || boardItems.length === 0} onClick={handleSaveAndShare}>
+                    {isAr ? `إنشاء رابط مشاركة صالح ${expiresInDays} ${expiresInDays === 1 ? "يوم" : "أيام"}` : `Generate ${expiresInDays}-day link`}
                   </button>
-                  <button type="button" className="btn btn-outline" onClick={() => setShareOpen(false)}>
+                  <button type="button" className="btn btn-outline" style={{ minHeight: 44 }} onClick={() => setShareOpen(false)}>
                     {isAr ? "إلغاء" : "Cancel"}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="flex-col gap-3">
-                <div className="callout callout-success text-sm">
+                <div className="callout callout-success text-sm" role="status">
                   {hidePrices
                     ? isAr ? "الرابط يخفي الأسعار والميزانية تمامًا في استجابة الخادم." : "Prices & budget are strictly omitted server-side."
                     : isAr ? "الرابط يعرض الأسعار للمدعوين." : "Link displays prices to viewers."}
+                  {createdExpiresAt && (
+                    <div>
+                      {isAr ? "ينتهي في: " : "Expires: "}
+                      <bdi>{new Date(createdExpiresAt).toLocaleString(isAr ? "ar-EG" : "en-GB", { timeZone: "Africa/Cairo" })}</bdi>
+                      {isAr ? " بتوقيت القاهرة" : " Cairo time"}
+                    </div>
+                  )}
+                  <div>{allowVoting
+                    ? isAr ? "التصويت مفعّل للمدعوين، من غير أي تعديل على تشكيلتك." : "Guest voting is on, with no editing of your suite."
+                    : isAr ? "التصويت متوقف، الرابط للعرض فقط." : "Voting is off; the link is read only."}</div>
                 </div>
-                <input className="input bridal-share-url" readOnly value={createdShareUrl} />
+                <label className="field-label text-xs" htmlFor="share-url">{isAr ? "رابط المشاركة" : "Share link"}</label>
+                <input id="share-url" className="input bridal-share-url" readOnly value={createdShareUrl} />
                 <div className="flex gap-2 flex-wrap">
                   <button
                     type="button"
                     className="btn btn-dark btn-sm bridal-action"
+                    style={{ minHeight: 44 }}
                     onClick={() => {
                       navigator.clipboard?.writeText(createdShareUrl);
                       toast(isAr ? "تم نسخ الرابط" : "Link copied", "success");
@@ -693,18 +970,22 @@ export function BridalBuilderClient({
                   >
                     <Copy size={14} /> {isAr ? "نسخ الرابط" : "Copy Link"}
                   </button>
-                  <a href={createdShareUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm bridal-action">
+                  <a href={createdShareUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm bridal-action" style={{ minHeight: 44 }}>
                     {isAr ? "معاينة كمدعو" : "Preview as Guest"}
                   </a>
-                  <button type="button" className="btn btn-danger btn-sm bridal-action" onClick={handleRevokeShare}>
+                  <button type="button" className="btn btn-danger btn-sm bridal-action" style={{ minHeight: 44 }} onClick={handleRevokeShare}>
                     {isAr ? "إلغاء الرابط فورًا" : "Revoke Link"}
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm bridal-action" style={{ minHeight: 44 }} onClick={() => setShareOpen(false)}>
+                    {isAr ? "إغلاق" : "Close"}
                   </button>
                 </div>
               </div>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

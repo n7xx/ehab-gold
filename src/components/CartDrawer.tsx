@@ -5,6 +5,8 @@ import { ProductImage as Image } from "./ProductImage";
 import Link from "next/link";
 import { X, Trash2, Undo2, ShoppingBag } from "lucide-react";
 import { formatMoney } from "@/lib/format";
+import { pairCustomizationLines } from "@/lib/ux-integrity";
+import { isIllustrativeImage } from "./ProductCard";
 
 interface DrawerLine {
   lineId: string;
@@ -17,6 +19,16 @@ interface DrawerLine {
   karat: number;
   quantity: number;
   priceMinor: number;
+  unitPriceMinor?: number;
+  unitId?: string | null;
+  variantLabelAr?: string;
+  variantLabelEn?: string;
+  isPairBands?: boolean;
+  pieceCount?: number;
+  totalPieces?: number;
+  options?: Record<string, unknown>;
+  customizationValid?: boolean;
+  purchasable?: boolean;
 }
 
 export function CartDrawer({
@@ -35,6 +47,8 @@ export function CartDrawer({
   const [quoteError, setQuoteError] = useState<{ code: string; messageAr: string; messageEn: string } | null>(null);
   const [removed, setRemoved] = useState<DrawerLine | null>(null);
   const [loading, setLoading] = useState(false);
+  const [mutating, setMutating] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const market = "eg"; // Egypt only
   const base = `/${market}/${locale}`;
@@ -79,37 +93,49 @@ export function CartDrawer({
   const total = lines.reduce((sum, l) => sum + l.priceMinor, 0);
 
   const removeLine = async (line: DrawerLine) => {
-    // DELETE is the removal contract; PATCH quantity is clamped to >= 1
-    // server-side, so PATCH quantity 0 silently kept the line.
-    const res = await fetch(`/api/v1/cart?lineId=${encodeURIComponent(line.lineId)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setLines(data.lines ?? []);
-      setQuoteError(data.quoteError ?? null);
-      setRemoved(line);
-      await onChanged();
-    }
+    if (mutating) return;
+    setMutating(line.lineId);
+    setMutationError(null);
+    try {
+      const res = await fetch(`/api/v1/cart?lineId=${encodeURIComponent(line.lineId)}`, { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        setLines(data.lines ?? []);
+        setQuoteError(data.quoteError ?? null);
+        setRemoved(line);
+        await onChanged();
+      } else {
+        setMutationError(isAr ? "تعذر حذف القطعة، والسلة لم تتغير. جرّب تاني." : "Could not remove the item; your bag is unchanged. Try again.");
+      }
+    } catch {
+      setMutationError(isAr ? "الاتصال اتقطع قبل تأكيد الحذف. حدّث السلة للتحقق." : "Connection dropped before removal was confirmed. Refresh the bag to verify.");
+    } finally { setMutating(null); }
   };
 
   const undoRemove = async () => {
-    if (!removed) return;
-    const res = await fetch("/api/v1/cart", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        productId: removed.productId,
-        variantId: removed.variantId,
-        quantity: removed.quantity,
-        options: {},
-      }),
-    });
-    if (res.ok) {
-      setRemoved(null);
-      await load();
-      await onChanged();
-    }
+    if (!removed || mutating) return;
+    setMutating(removed.lineId);
+    try {
+      const res = await fetch("/api/v1/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: removed.productId,
+          variantId: removed.variantId,
+          unitId: removed.unitId,
+          quantity: removed.quantity,
+          options: removed.options ?? {},
+        }),
+      });
+      if (res.ok) {
+        setRemoved(null);
+        await load();
+        await onChanged();
+      } else {
+        const json = await res.json().catch(() => ({}));
+        setMutationError(isAr ? json.messageAr || "تعذرت استعادة القطعة." : json.messageEn || "Could not restore the item.");
+      }
+    } finally { setMutating(null); }
   };
 
   return (
@@ -136,6 +162,7 @@ export function CartDrawer({
           </button>
         </div>
 
+        {mutationError && <div className="callout callout-error mb-4" role="alert">{mutationError}</div>}
         {removed && (
           <div className="callout mb-4" role="status">
             <span>{isAr ? "اتشالت القطعة من السلة." : "Item removed."}</span>
@@ -160,14 +187,32 @@ export function CartDrawer({
             <ul className="cart-drawer-lines">
               {lines.map((l) => (
                 <li key={l.lineId} className="cart-drawer-line">
-                  <Image src={l.imageUrl} alt="" width={72} height={90} sizes="72px" />
+                  <span style={{ position: "relative", display: "inline-block", flexShrink: 0 }}>
+                    <Image src={l.imageUrl}
+                      alt={isIllustrativeImage(l.imageUrl)
+                        ? isAr ? `صورة توضيحية: ${l.nameAr}` : `Illustrative photo: ${l.nameEn}`
+                        : isAr ? l.nameAr : l.nameEn}
+                      width={72} height={90} sizes="72px" />
+                    {isIllustrativeImage(l.imageUrl) && (
+                      <span className="badge badge-illustrative product-illustrative" style={{ fontSize: 9 }}>
+                        {isAr ? "توضيحية" : "Illustrative"}
+                      </span>
+                    )}
+                  </span>
                   <div>
-                    <Link href={`${base}/products/${l.slug}`} onClick={onClose}>
+                    <Link href={`${base}/products/${l.slug}?variantId=${encodeURIComponent(l.variantId)}`} onClick={onClose}>
                       {isAr ? l.nameAr : l.nameEn}
                     </Link>
                     <span className="text-sm text-secondary">
-                      {isAr ? `عيار ${l.karat}` : `${l.karat}K`} × {l.quantity}
+                      {isAr ? l.variantLabelAr : l.variantLabelEn} • {isAr ? `عيار ${l.karat}` : `${l.karat}K`}
+                      {l.quantity > 1 ? (isAr ? ` • ${l.quantity} وحدات بيع (${l.totalPieces ?? l.quantity} قطعة)` : ` • ${l.quantity} sale units (${l.totalPieces ?? l.quantity} pieces)`) : (l.pieceCount ?? 1) > 1 ? (isAr ? ` • وحدة بيع واحدة (${l.pieceCount} قطع)` : ` • 1 sale unit (${l.pieceCount} pieces)`) : ""}
                     </span>
+                    {l.isPairBands && pairCustomizationLines(l.options, locale).map((line) => (
+                      <span key={line} className="text-sm">{line}</span>
+                    ))}
+                    {l.quantity > 1 && l.unitPriceMinor !== undefined && !quoteError && (
+                      <span className="text-sm text-secondary tabular">{isAr ? "سعر الوحدة" : "Unit price"} {formatMoney(l.unitPriceMinor, locale, "EGP")} × {l.quantity}</span>
+                    )}
                     {quoteError ? (
                       <span className="text-sm">{isAr ? "آخر سعر غير قابل للتثبيت الآن" : "Last price not lockable now"}</span>
                     ) : (
@@ -177,7 +222,9 @@ export function CartDrawer({
                   <button
                     type="button"
                     className="float-icon-btn"
-                    aria-label={isAr ? "حذف من السلة" : "Remove from bag"}
+                    aria-label={isAr ? `حذف ${l.nameAr} من السلة` : `Remove ${l.nameEn} from bag`}
+                    aria-busy={mutating === l.lineId}
+                    disabled={Boolean(mutating)}
                     onClick={() => removeLine(l)}
                   >
                     <Trash2 size={16} />
@@ -212,9 +259,16 @@ export function CartDrawer({
                   <span>{isAr ? "الإجمالي التقريبي الآن" : "Current estimate"}</span>
                   <strong className="tabular">{formatMoney(total, locale, "EGP")}</strong>
                 </div>
-                <Link href={`${base}/checkout`} className="btn btn-primary btn-lg cart-drawer-cta" onClick={onClose}>
-                  {isAr ? "إتمام الشراء" : "Checkout"}
-                </Link>
+                {lines.some((l) => l.purchasable === false || l.customizationValid === false) ? (
+                  <>
+                    <div className="callout callout-warning" role="alert">{isAr ? "في قطعة غير قابلة للشراء أو مقاساتها ناقصة. عدّلها أو احذفها قبل إتمام الشراء." : "An item is not purchasable or its sizes are incomplete. Edit or remove it before checkout."}</div>
+                    <Link href={`${base}/cart`} className="btn btn-primary btn-lg cart-drawer-cta" onClick={onClose}>{isAr ? "مراجعة السلة وتعديلها" : "Review and edit bag"}</Link>
+                  </>
+                ) : (
+                  <Link href={`${base}/checkout`} className="btn btn-primary btn-lg cart-drawer-cta" aria-disabled={Boolean(mutating)} onClick={(e) => { if (mutating) e.preventDefault(); else onClose(); }}>
+                    {mutating ? (isAr ? "جار تحديث السلة..." : "Updating bag...") : (isAr ? "إتمام الشراء" : "Checkout")}
+                  </Link>
+                )}
               </>
             )}
             <Link href={`${base}/cart`} className="btn-link cart-drawer-cta" onClick={onClose}>

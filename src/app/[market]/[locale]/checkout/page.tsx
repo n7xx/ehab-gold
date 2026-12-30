@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, Clock, AlertTriangle, CheckCircle2, CreditCard } from "lucide-react";
 import { formatMoney, type Locale, type MarketCode } from "@/lib/format";
 import { useStore } from "@/components/StoreProvider";
+import { couponStatusMessage, isPurchasableAvailability, pairCustomizationLines, type CouponStatus } from "@/lib/ux-integrity";
 
 interface CheckoutItem {
   productId: string;
@@ -14,7 +15,17 @@ interface CheckoutItem {
   quantity: number;
   nameAr: string;
   nameEn: string;
+  slug?: string;
+  variantLabelAr?: string;
+  variantLabelEn?: string;
+  isPairBands?: boolean;
+  pieceCount?: number;
+  totalPieces?: number;
+  unitPriceMinor?: number;
   priceMinor: number;
+  options?: Record<string, unknown>;
+  customizationValid?: boolean;
+  purchasable?: boolean;
 }
 
 export default function CheckoutPage({ params }: { params: Promise<{ market: string; locale: string }> }) {
@@ -33,6 +44,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [items, setItems] = useState<CheckoutItem[]>([]);
   const [couponCode, setCouponCode] = useState("");
+  const [couponStatus, setCouponStatus] = useState<CouponStatus>("none");
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("+2010");
   const [contactEmail, setContactEmail] = useState("");
@@ -68,6 +81,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   const [rateStatus, setRateStatus] = useState<string>("live");
   const [rateFreshness, setRateFreshness] = useState<string>("live");
   const [rateRecordedAt, setRateRecordedAt] = useState<string | null>(null);
+  const quoteKeysRef = useRef<Map<string, string>>(new Map());
+  const draftLoadedRef = useRef(false);
 
   useEffect(() => {
     params.then((p) => {
@@ -75,6 +90,41 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
       setLocale(p.locale === "en" ? "en" : "ar");
     });
   }, [params]);
+
+  // UX-043: refresh / locale switch keeps the checkout draft in this tab.
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+    try {
+      const raw = sessionStorage.getItem("eg_checkout_draft_v1");
+      if (raw) {
+        const d = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof d.contactName === "string") setContactName(d.contactName);
+        if (typeof d.contactPhone === "string") setContactPhone(d.contactPhone);
+        if (typeof d.contactEmail === "string") setContactEmail(d.contactEmail);
+        if (d.fulfillment === "delivery" || d.fulfillment === "pickup") setFulfillment(d.fulfillment);
+        if (typeof d.governorate === "string") setGovernorate(d.governorate);
+        if (typeof d.street === "string") setStreet(d.street);
+        if (typeof d.giftWrap === "boolean") setGiftWrap(d.giftWrap);
+        if (typeof d.giftMessage === "string") setGiftMessage(d.giftMessage);
+        if (typeof d.couponCode === "string" && !buyNowId) setCouponCode(d.couponCode);
+      }
+    } catch { /* draft is best-effort */ }
+    draftLoadedRef.current = true;
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!draftLoadedRef.current) return;
+    try {
+      sessionStorage.setItem("eg_checkout_draft_v1", JSON.stringify({
+        contactName, contactPhone, contactEmail, fulfillment, governorate, street, giftWrap, giftMessage, couponCode,
+      }));
+    } catch { /* ignore storage limits */ }
+  }, [contactName, contactPhone, contactEmail, fulfillment, governorate, street, giftWrap, giftMessage, couponCode]);
 
   useEffect(() => {
     fetch("/api/v1/rates", { cache: "no-store" })
@@ -92,27 +142,39 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
     const load = async () => {
       if (buyNowId) {
         const res = await fetch(`/api/v1/products/${encodeURIComponent(buyNowId)}`);
-        if (res.ok) {
-          const d = await res.json();
-          const v = d.variants.find((x: { id: string }) => x.id === buyNowVarId) ?? d.variants[0];
-          if (v) {
-            setItems([{
-              productId: d.product.id,
-              variantId: v.id,
-              unitId: buyNowUnitId || v.unitId,
-              quantity: Math.max(1, buyNowQty),
-              nameAr: d.product.nameAr,
-              nameEn: d.product.nameEn,
-              priceMinor: v.priceMinor * Math.max(1, buyNowQty),
-            }]);
-          }
-        }
+        if (!res.ok) { setItemsError("not_found"); return; }
+        const d = await res.json();
+        const v = d.variants.find((x: { id: string }) => x.id === buyNowVarId);
+        if (!v || (buyNowUnitId && buyNowUnitId !== v.unitId)) { setItemsError("variant_unavailable"); return; }
+        if (!isPurchasableAvailability(v.availabilityState)) { setItemsError(v.availabilityState === "transfer" ? "transfer" : "sold_out"); return; }
+        if (d.product.isPairBands) { setItemsError("pair_sizes_required"); return; }
+        const qty = d.product.isStandardQty ? Math.min(buyNowQty, v.maxQty || 1) : 1;
+        setItems([{
+          productId: d.product.id,
+          variantId: v.id,
+          unitId: v.unitId,
+          quantity: qty,
+          nameAr: d.product.nameAr,
+          nameEn: d.product.nameEn,
+          slug: d.product.slug,
+          variantLabelAr: v.labelAr,
+          variantLabelEn: v.labelEn,
+          isPairBands: d.product.isPairBands,
+          pieceCount: d.product.pieceCount,
+          totalPieces: d.product.pieceCount * qty,
+          unitPriceMinor: v.priceMinor,
+          priceMinor: v.priceMinor * qty,
+          options: {},
+          customizationValid: true,
+          purchasable: true,
+        }]);
       } else {
         const res = await fetch("/api/v1/cart", { cache: "no-store" });
         if (res.ok) {
           const d = await res.json();
           setItems(d.lines ?? []);
           setCouponCode(d.couponCode ?? "");
+          setCouponStatus(d.couponStatus ?? "none");
         }
       }
     };
@@ -141,9 +203,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   // server-locked quote numbers once issued. Delivery/gift defaults match
   // the server settings shown in the options; the quote governs finally.
   const itemsSubtotalMinor = items.reduce((a, i) => a + i.priceMinor, 0);
-  const estDeliveryMinor = fulfillment === "delivery" ? 15000 : 0;
+  const coveredGovernorates = ["الإسكندرية", "القاهرة", "الجيزة"];
+  const deliveryUncovered = fulfillment === "delivery" && !coveredGovernorates.includes(governorate);
+  const estDeliveryMinor = fulfillment === "delivery" && !deliveryUncovered ? 15000 : 0;
   const estGiftWrapMinor = giftWrap ? 25000 : 0;
   const estTotalMinor = itemsSubtotalMinor + estDeliveryMinor + estGiftWrapMinor;
+  const deliveryOverCap = fulfillment === "delivery" && !deliveryUncovered && estTotalMinor > 15000000;
+  const deliveryBlocked = deliveryUncovered || deliveryOverCap;
+  const itemsBlocked = Boolean(itemsError) || items.some((i) => i.purchasable === false || i.customizationValid === false);
   const quoteItemsMinor = quoteCalc
     ? quoteCalc.metalTotalMinor + quoteCalc.workmanshipTotalMinor + quoteCalc.stonesTotalMinor - quoteCalc.discountTotalMinor
     : null;
@@ -157,6 +224,17 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   };
 
   const issueQuote = async () => {
+    if (busy) return;
+    if (itemsBlocked) {
+      setErrorMsg(isAr ? "في قطعة غير قابلة للشراء أو مقاساتها ناقصة. راجع السلة أو صفحة القطعة قبل إصدار عرض السعر." : "An item is not purchasable or its sizes are incomplete. Review the bag or product page before issuing a quote.");
+      return;
+    }
+    if (deliveryBlocked) {
+      setErrorMsg(deliveryUncovered
+        ? (isAr ? "التوصيل غير متاح للمحافظة دي. اختار الاستلام من الفرع أو منطقة مغطاة." : "Delivery is unavailable in this governorate. Choose pickup or a covered area.")
+        : (isAr ? "قيمة الطلب تتجاوز سقف تأمين الشحن. اختر الاستلام الآمن من فرع السيوف." : "Order value exceeds the insured shipping limit. Choose El-Seyouf pickup."));
+      return;
+    }
     if (pricingBlocked) {
       setErrorMsg(isAr ? "التسعير متوقف مؤقتًا أو السعر قديم. لا يمكن إصدار عرض سعر مثبت الآن." : "Pricing is paused or stale. A locked quote cannot be issued now.");
       return;
@@ -168,16 +246,27 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
     }
     setBusy(true);
     setErrorMsg(null);
+    setCouponStatus(couponCode.trim() ? "checking" : "none");
     try {
+      const signature = JSON.stringify({
+        items: items.map((i) => [i.productId, i.variantId, i.unitId, i.quantity, i.options ?? {}]),
+        couponCode: couponCode.trim().toUpperCase(), fulfillment, governorate: fulfillment === "delivery" ? governorate : "", giftWrap,
+      });
+      let idempotencyKey = quoteKeysRef.current.get(signature);
+      if (!idempotencyKey) {
+        idempotencyKey = `quote_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        quoteKeysRef.current.set(signature, idempotencyKey);
+      }
       const res = await fetch("/api/v1/quotes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, unitId: i.unitId, quantity: i.quantity })),
+          items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, unitId: i.unitId, quantity: i.quantity, options: i.options ?? {} })),
           couponCode: couponCode || null,
           fulfillmentMethod: fulfillment,
           governorate: fulfillment === "delivery" ? governorate : undefined,
           giftWrap,
+          idempotencyKey,
         }),
       });
       const json = await res.json();
@@ -188,6 +277,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
       setQuoteId(json.quoteId);
       setQuoteExpiresAt(json.expiresAt);
       setQuoteCalc(json.calculation);
+      setCouponStatus(json.couponStatus ?? "none");
+      setAcceptedTerms(false);
       setStep(2);
     } finally {
       setBusy(false);
@@ -195,6 +286,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   };
 
   const placeOrder = async () => {
+    if (busy) return;
     if (!quoteId || secondsLeft <= 0) {
       setErrorMsg(isAr ? "انتهت صلاحية عرض السعر. حدّث السعر قبل تأكيد الطلب." : "The quote has expired. Refresh the price before confirming.");
       return;
@@ -211,6 +303,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           quoteId,
+          idempotencyKey: `order_${quoteId}`,
           fulfillmentMethod: fulfillment,
           governorate,
           shippingAddress: fulfillment === "delivery" ? { governorate, street } : undefined,
@@ -320,8 +413,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
       )}
 
       {items.length === 0 && step === 1 ? (
-        <div className="panel checkout-empty">
-          <p>{isAr ? "لا توجد قطع محددة للشراء حاليًا." : "No items selected for checkout."}</p>
+        <div className="panel checkout-empty" role={itemsError ? "alert" : undefined}>
+          <p>{itemsError === "transfer"
+            ? (isAr ? "القطعة دي محتاجة تأكيد نقلها لفرع السيوف قبل الشراء، فمش هينفع تكمل لعرض السعر." : "This piece requires confirmed transfer to El-Seyouf before purchase, so it cannot continue to a quote.")
+            : itemsError === "pair_sizes_required"
+              ? (isAr ? "زوج الدبل محتاج تحديد مقاسين ونقشين من صفحة القطعة قبل الشراء." : "The band pair needs both sizes and engravings chosen on the product page first.")
+              : itemsError
+                ? (isAr ? "المقاس واللون اللي اخترتهم مش متاحين حاليًا، ومستبدلناهمش بصمت. ارجع للقطعة واختار بديل أو اطلب تنبيه." : "Your selected size and color are unavailable and were not silently substituted. Return to the piece and choose an alternative or set an alert.")
+                : (isAr ? "لا توجد قطع محددة للشراء حاليًا." : "No items selected for checkout.")}</p>
           <Link href={`${base}/shop`} className="btn btn-dark btn-sm">{isAr ? "العودة للتسوق" : "Back to shop"}</Link>
         </div>
       ) : (
@@ -379,8 +478,17 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   </div>
                 )}
 
+                {deliveryBlocked && (
+                  <div className="callout callout-warning mb-4" role="alert">
+                    <span>{deliveryUncovered
+                      ? (isAr ? "التوصيل غير متاح للمحافظة دي. اختار الاستلام من الفرع أو منطقة مغطاة، ومش هيتحسب توصيل ولا هيصدر عرض سعر للتوصيل." : "Delivery is unavailable in this governorate. Choose pickup or a covered area; no delivery fee or delivery quote will be issued.")
+                      : (isAr ? "قيمة الطلب تتجاوز سقف تأمين الشحن (150,000 ج.م). اختر الاستلام الآمن من فرع السيوف." : "Order value exceeds the insured shipping limit (EGP 150,000). Choose El-Seyouf pickup.")}</span>
+                    <button type="button" className="btn-link" onClick={() => setFulfillment("pickup")}>{isAr ? "اختيار الاستلام من الفرع" : "Choose branch pickup"}</button>
+                  </div>
+                )}
+
                 <label className="checkout-check">
-                  <input type="checkbox" checked={giftWrap} onChange={(e) => setGiftWrap(e.target.checked)} />
+                  <input type="checkbox" checked={giftWrap} onChange={(e) => { setGiftWrap(e.target.checked); if (!e.target.checked) setGiftMessage(""); }} />
                   <span>{isAr ? "إضافة تغليف هدية فاخر مع بطاقة دون إظهار السعر (+250 ج.م)" : "Luxury gift wrap with price-free card (+250 EGP)"}</span>
                 </label>
                 {giftWrap && (
@@ -395,10 +503,25 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   <input id="co-coupon" className="input" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder={isAr ? "أدخل الكوبون إن وجد" : "Enter coupon if available"} />
                 </div>
 
+                {couponStatus !== "none" && (
+                  <div className={`callout ${couponStatus === "applied" ? "callout-success" : "callout-warning"} mb-4`} role="status">
+                    <span>{couponStatusMessage(couponStatus, locale, couponCode.trim().toUpperCase())}</span>
+                    {couponCode && couponStatus !== "checking" && (
+                      <button type="button" className="btn-link" onClick={() => { setCouponCode(""); setCouponStatus("none"); }}>{isAr ? "إزالة الكوبون" : "Remove coupon"}</button>
+                    )}
+                  </div>
+                )}
+                {itemsBlocked && items.length > 0 && (
+                  <div className="callout callout-warning mb-4" role="alert">
+                    <span>{isAr ? "في قطعة غير قابلة للشراء أو مقاساتها ناقصة، فإصدار عرض السعر متوقف لحد ما تتصلح في السلة." : "An item is not purchasable or its sizes are incomplete, so quote issuing is paused until it is fixed in the bag."}</span>
+                    <Link href={`${base}/cart`} className="btn-link">{isAr ? "مراجعة السلة" : "Review bag"}</Link>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   className="btn btn-primary btn-lg checkout-cta"
-                  disabled={busy || pricingBlocked} aria-busy={busy}
+                  disabled={busy || pricingBlocked || deliveryBlocked || itemsBlocked} aria-busy={busy}
                   onClick={issueQuote}
                 >
                   {isAr ? "إصدار عرض السعر المثبّت (5 دقائق)" : "Issue 5-Min Locked Quote"}
@@ -444,6 +567,15 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                         : `Item prices changed since the bag was opened: ${formatMoney(itemsSubtotalMinor, locale)} → ${formatMoney(quoteItemsMinor ?? 0, locale)} (${priceChangedMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(priceChangedMinor), locale)}). The order is confirmed only with your acceptance of the new locked price.`}
                     </span>
                   </div>
+                )}
+
+                {secondsLeft === 0 && (
+                  <div className="callout callout-warning mb-4" role="alert">
+                    <span>{isAr ? "انتهت مدة تثبيت السعر. سلتك موجودة؛ راجع السعر الجديد الأول قبل الدفع." : "Your locked price expired. Your bag is saved; review the new price before paying."}</span>
+                  </div>
+                )}
+                {couponStatus !== "none" && couponStatus !== "applied" && (
+                  <div className="callout callout-warning mb-4" role="status"><span>{couponStatusMessage(couponStatus, locale, couponCode.trim().toUpperCase())}</span></div>
                 )}
 
                 <label className="checkout-check checkout-check--start">
@@ -532,7 +664,15 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
             <div className="checkout-items">
               {items.map((it) => (
                 <div key={it.productId + it.variantId} className="checkout-item">
-                  <span className="checkout-item-name">{it.quantity}× {isAr ? it.nameAr : it.nameEn}</span>
+                  <span className="checkout-item-name">
+                    {it.quantity}× {isAr ? it.nameAr : it.nameEn}
+                    {(isAr ? it.variantLabelAr : it.variantLabelEn) ? ` • ${isAr ? it.variantLabelAr : it.variantLabelEn}` : ""}
+                    {(it.pieceCount ?? 1) > 1 ? (isAr ? ` • ${it.totalPieces ?? it.quantity} قطعة فعلية` : ` • ${it.totalPieces ?? it.quantity} physical pieces`) : ""}
+                    {it.isPairBands && pairCustomizationLines(it.options, locale).map((line) => <span key={line} className="block text-sm">{line}</span>)}
+                    {it.quantity > 1 && it.unitPriceMinor !== undefined && rateStatus !== "demo" && (
+                      <span className="block text-sm tabular">{isAr ? "سعر الوحدة" : "Unit price"} {formatMoney(it.unitPriceMinor, locale)} × {it.quantity}</span>
+                    )}
+                  </span>
                   {rateStatus === "demo" ? <span className="text-sm">{isAr ? "عند تحديث السوق" : "When market updates"}</span> : <bdi className="tabular price-nowrap font-semibold">{formatMoney(it.priceMinor, locale)}</bdi>}
                 </div>
               ))}
@@ -542,7 +682,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
               {quoteCalc && quoteCalc.discountTotalMinor > 0 && (
                 <div className="checkout-quote-row text-emerald"><span>{isAr ? `خصم (${quoteCalc.appliedCouponCode})` : "Discount"}</span><bdi className="tabular price-nowrap">−{formatMoney(quoteCalc.discountTotalMinor, locale)}</bdi></div>
               )}
-              <div className="checkout-quote-row"><span>{isAr ? "التوصيل" : "Delivery"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc ? quoteCalc.deliveryMinor : estDeliveryMinor, locale)}</bdi></div>
+              <div className="checkout-quote-row"><span>{isAr ? "التوصيل" : "Delivery"}</span>{deliveryBlocked && !quoteCalc ? <span className="text-sm">{isAr ? "غير متاح للمحافظة دي" : "Unavailable here"}</span> : <bdi className="tabular price-nowrap">{formatMoney(quoteCalc ? quoteCalc.deliveryMinor : estDeliveryMinor, locale)}</bdi>}</div>
               {(quoteCalc ? quoteCalc.giftWrapMinor > 0 : giftWrap) && (
                 <div className="checkout-quote-row"><span>{isAr ? "تغليف الهدية" : "Gift wrap"}</span><bdi className="tabular price-nowrap">{formatMoney(quoteCalc ? quoteCalc.giftWrapMinor : estGiftWrapMinor, locale)}</bdi></div>
               )}

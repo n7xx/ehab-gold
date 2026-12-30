@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { BrandEmblem } from "./BrandEmblem";
-import { LangDirSync, SearchIsland, HeaderActions, MegaNav, MobileNav } from "./HeaderIslands";
+import { LangDirSync, OfflineBanner, SearchIsland, HeaderActions, MegaNav, MobileNav } from "./HeaderIslands";
 import { formatMarketTime, formatMoney, getMarket, type Locale, type MarketCode } from "@/lib/format";
 import { isSandboxRateSource, rateNumbersDisplayable } from "@/lib/gold-rate";
 
@@ -47,6 +47,7 @@ export function SiteShell({
         {isAr ? "انتقل إلى المحتوى الرئيسي" : "Skip to main content"}
       </a>
       <LangDirSync locale={locale} />
+      <OfflineBanner isAr={isAr} />
 
       <div className="demo-ribbon" role="note">
         <span className="demo-ribbon-tag">
@@ -104,7 +105,8 @@ export function SiteShell({
                 {formatMarketTime(rate.recorded_at, locale, market.timezone, false)}
               </bdi>
             </span>
-            <Link href={`${base}/prices`} className="ticker-link">
+            <Link href={`${base}/prices`} className="ticker-link"
+              aria-label={isAr ? "كل أسعار الذهب في مصر اليوم" : "All Egyptian gold prices today"}>
               {isAr ? "كل الأسعار" : "All Prices"}
             </Link>
           </div>
@@ -180,14 +182,51 @@ export function SiteShell({
                 </ul>
               </div>
               <div className="mega-feature">
-                <Image src="/images/cat-sets.jpg" alt={isAr ? "تشكيلة الشبكة الملكية" : "Bridal Suite"}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
+                <Image src="/images/cat-sets.jpg" alt={isAr ? "صورة توضيحية لتشكيلة شبكة" : "Illustrative photo of a bridal suite"}  width={800} height={1000} sizes="(max-width: 768px) 100vw, 50vw" />
                 <p className="text-sm" style={{ color: "#DED7C9", marginBottom: 8 }}>
-                  {isAr ? "اختاري شبكتك قطعة بقطعة ضمن ميزانيتك" : "Compose your bridal suite piece by piece"}
+                  {isAr ? "صورة توضيحية — اختاري شبكتك قطعة بقطعة ضمن ميزانيتك" : "Illustrative photo — compose your bridal suite piece by piece"}
                 </p>
                 <Link href={`${base}/bridal/builder`} className="btn btn-primary btn-sm w-full">
                   {isAr ? "ابدئي الآن" : "Start Building"}
                 </Link>
               </div>
+                </div>
+              </MegaNav>
+              <MegaNav isAr={isAr} label={isAr ? "خدمات حسب احتياجك" : "Services"} menuId="services-mega-menu"
+                menuLabel={isAr ? "الخدمات حسب النية" : "Services by intent"}>
+                <div className="container mega-grid">
+                  <div className="mega-col">
+                    <h2>{isAr ? "شبكة وهدية" : "Bridal & Gifts"}</h2>
+                    <ul>
+                      <li><Link href={`${base}/bridal/builder`}>{isAr ? "كوّني شبكتك حسب ميزانيتك" : "Bridal Suite Builder"}</Link></li>
+                      <li><Link href={`${base}/gifts/finder`}>{isAr ? "مساعد اختيار الهدية" : "Gift Finder"}</Link></li>
+                      <li><Link href={`${base}/jewelry/bands`}>{isAr ? "الدبل والمحابس" : "Wedding Bands"}</Link></li>
+                      <li><Link href={`${base}/engraving`}>{isAr ? "النقش بالليزر ومعاينته" : "Engraving Preview"}</Link></li>
+                    </ul>
+                  </div>
+                  <div className="mega-col">
+                    <h2>{isAr ? "سبائك وأسعار وتقييم" : "Bullion, Prices & Valuation"}</h2>
+                    <ul>
+                      <li><Link href={`${base}/bullion/bars`}>{isAr ? "السبائك والجنيهات" : "Bars & Coins"}</Link></li>
+                      <li><Link href={`${base}/prices`}>{isAr ? "أسعار الذهب اليوم" : "Gold Prices"}</Link></li>
+                      <li><Link href={`${base}/calculators/gold`}>{isAr ? "حاسبة الذهب" : "Gold Calculator"}</Link></li>
+                      <li><Link href={`${base}/exchange`}>{isAr ? "استبدال وتقييم الذهب القديم" : "Exchange & Valuation"}</Link></li>
+                      <li><Link href={`${base}/pricing-methodology`}>{isAr ? "منهجية التسعير" : "Pricing Methodology"}</Link></li>
+                    </ul>
+                  </div>
+                  <div className="mega-col">
+                    <h2>{isAr ? "زيارة ودعم" : "Visit & Support"}</h2>
+                    <ul>
+                      <li><Link href={`${base}/book`}>{isAr ? "احجز زيارة بالسيوف" : "Book a Visit"}</Link></li>
+                      <li><Link href={`${base}/size-guide`}>{isAr ? "دليل المقاسات" : "Size Guide"}</Link></li>
+                      <li><Link href={`${base}/certificates/verify`}>{isAr ? "التحقق من شهادة قطعة" : "Verify Certificate"}</Link></li>
+                      <li><Link href={`${base}/repairs`}>{isAr ? "الصيانة وتعديل المقاس" : "Repairs & Resizing"}</Link></li>
+                      <li><Link href={`${base}/custom`}>{isAr ? "تصميم خاص حسب الطلب" : "Custom Design"}</Link></li>
+                      <li><Link href={`${base}/track`}>{isAr ? "تتبع طلبك" : "Track Order"}</Link></li>
+                      <li><Link href={`${base}/learn`}>{isAr ? "أدلة شراء الذهب" : "Buying Guides"}</Link></li>
+                      <li><Link href={`${base}/contact`}>{isAr ? "تواصل معنا" : "Contact"}</Link></li>
+                    </ul>
+                  </div>
                 </div>
               </MegaNav>
               <li>
@@ -198,6 +237,11 @@ export function SiteShell({
               <li>
                 <Link href={`${base}/jewelry/bands`} className="nav-link">
                   {isAr ? "الدبل والمحابس" : "Wedding Bands"}
+                </Link>
+              </li>
+              <li>
+                <Link href={`${base}/gifts/finder`} className="nav-link">
+                  {isAr ? "هدية" : "Gifts"}
                 </Link>
               </li>
               <li>
@@ -244,35 +288,45 @@ export function SiteShell({
               </p>
             </div>
             <div className="footer-col">
-              <h2>{isAr ? "التسوق والأقسام" : "Shop"}</h2>
+              <h2>{isAr ? "تسوق وشبكة وهدية" : "Shop, Bridal & Gifts"}</h2>
               <ul>
                 <li><Link href={`${base}/shop`}>{isAr ? "كل المشغولات" : "All Jewelry"}</Link></li>
                 <li><Link href={`${base}/bridal/builder`}>{isAr ? "كوّني شبكتك" : "Bridal Builder"}</Link></li>
-                <li><Link href={`${base}/bullion/bars`}>{isAr ? "السبائك الذهبية" : "Gold Bars"}</Link></li>
-                <li><Link href={`${base}/bullion/coins`}>{isAr ? "الجنيهات الذهبية" : "Gold Coins"}</Link></li>
+                <li><Link href={`${base}/gifts/finder`}>{isAr ? "مساعد اختيار الهدية" : "Gift Finder"}</Link></li>
+                <li><Link href={`${base}/jewelry/bands`}>{isAr ? "الدبل والمحابس" : "Wedding Bands"}</Link></li>
+                <li><Link href={`${base}/engraving`}>{isAr ? "معاينة النقش" : "Engraving Preview"}</Link></li>
+                <li><Link href={`${base}/wishlist`}>{isAr ? "المفضلة" : "Wishlist"}</Link></li>
                 <li><Link href={`${base}/compare`}>{isAr ? "المقارنة" : "Compare"}</Link></li>
               </ul>
             </div>
             <div className="footer-col">
-              <h2>{isAr ? "الأسعار والخدمات" : "Prices & Services"}</h2>
+              <h2>{isAr ? "سبائك وأسعار وتقييم" : "Bullion, Prices & Valuation"}</h2>
               <ul>
+                <li><Link href={`${base}/bullion/bars`}>{isAr ? "السبائك الذهبية" : "Gold Bars"}</Link></li>
+                <li><Link href={`${base}/bullion/coins`}>{isAr ? "الجنيهات الذهبية" : "Gold Coins"}</Link></li>
                 <li><Link href={`${base}/prices`}>{isAr ? "مركز أسعار الذهب" : "Gold Price Center"}</Link></li>
                 <li><Link href={`${base}/pricing-methodology`}>{isAr ? "منهجية التسعير" : "Pricing Methodology"}</Link></li>
                 <li><Link href={`${base}/calculators/gold`}>{isAr ? "حاسبة الذهب" : "Gold Calculator"}</Link></li>
-                <li><Link href={`${base}/book`}>{isAr ? "احجز زيارة بالسيوف" : "Book a Visit"}</Link></li>
-                <li><Link href={`${base}/track`}>{isAr ? "تتبع طلبك" : "Track Order"}</Link></li>
-                <li><Link href={`${base}/certificates/verify`}>{isAr ? "تحقق من شهادة" : "Verify Certificate"}</Link></li>
+                <li><Link href={`${base}/exchange`}>{isAr ? "استبدال وتقييم الذهب القديم" : "Exchange & Valuation"}</Link></li>
               </ul>
             </div>
             <div className="footer-col">
-              <h2>{isAr ? "السياسات والدعم" : "Policies & Trust"}</h2>
+              <h2>{isAr ? "زيارة ودعم وسياسات" : "Visit, Support & Policies"}</h2>
               <ul>
+                <li><Link href={`${base}/book`}>{isAr ? "احجز زيارة بالسيوف" : "Book a Visit"}</Link></li>
+                <li><Link href={`${base}/size-guide`}>{isAr ? "دليل المقاسات" : "Size Guide"}</Link></li>
+                <li><Link href={`${base}/certificates/verify`}>{isAr ? "تحقق من شهادة" : "Verify Certificate"}</Link></li>
+                <li><Link href={`${base}/repairs`}>{isAr ? "الصيانة وتعديل المقاس" : "Repairs & Resizing"}</Link></li>
+                <li><Link href={`${base}/custom`}>{isAr ? "تصميم خاص حسب الطلب" : "Custom Design"}</Link></li>
+                <li><Link href={`${base}/track`}>{isAr ? "تتبع طلبك" : "Track Order"}</Link></li>
+                <li><Link href={`${base}/learn`}>{isAr ? "أدلة شراء الذهب" : "Gold Buying Guides"}</Link></li>
+                <li><Link href={`${base}/account`}>{isAr ? "حسابي وطلباتي" : "My Account & Orders"}</Link></li>
+                <li><Link href={`${base}/contact`}>{isAr ? "تواصل معنا" : "Contact"}</Link></li>
                 <li><Link href={`${base}/policies/pricing`}>{isAr ? "صلاحية التسعير" : "Quote Policy"}</Link></li>
                 <li><Link href={`${base}/policies/deposits-bookings`}>{isAr ? "الحجز والعربون" : "Deposits & Bookings"}</Link></li>
                 <li><Link href={`${base}/policies/returns`}>{isAr ? "الاستبدال والاسترجاع" : "Returns Policy"}</Link></li>
                 <li><Link href={`${base}/policies/shipping`}>{isAr ? "التوصيل والتأمين" : "Shipping & Insurance"}</Link></li>
                 <li><Link href={`${base}/policies/privacy`}>{isAr ? "الخصوصية" : "Privacy"}</Link></li>
-                <li><Link href={`${base}/contact`}>{isAr ? "تواصل معنا" : "Contact"}</Link></li>
               </ul>
             </div>
           </div>

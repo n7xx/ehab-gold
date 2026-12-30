@@ -121,6 +121,13 @@ export function GoldCalculatorClient({
             />
             {workError && <p id="calc-work-error" className="field-error" role="alert">{errorText(workError, "المصنعية للجرام", "Workmanship per gram")}</p>}
           </div>
+          {!rateMissing && (
+            <p className="text-xs text-muted tabular" role="status">
+              {isAr
+                ? `سعر بيع المحل عيار ${karat}: ${formatMoney(rate.sell, locale)}/جم • سعر شراء المحل من العميل: ${formatMoney(rate.buy, locale)}/جم. الفرق بينهم طبيعي ومش خصم مخفي.`
+                : `Store sell rate ${karat}K: ${formatMoney(rate.sell, locale)}/g • store buy-from-customer rate: ${formatMoney(rate.buy, locale)}/g.`}
+            </p>
+          )}
           <div className="panel-ivory mt-2" aria-live="polite">
             <div className="flex justify-between text-sm"><span>{isAr ? "المعدن" : "Metal"}</span>{metalMinor !== null ? <bdi className="tabular">{formatMoney(metalMinor, locale)}</bdi> : <span>{unavailable}</span>}</div>
             <div className="flex justify-between text-sm"><span>{isAr ? "المصنعية" : "Workmanship"}</span>{workMinor !== null ? <bdi className="tabular">{formatMoney(workMinor, locale)}</bdi> : <span>{unavailable}</span>}</div>

@@ -5,7 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { SlidersHorizontal, X, Search } from "lucide-react";
 import { ProductCard, arabicDesignCount } from "./ProductCard";
 import type { CatalogItemView } from "@/lib/store-service";
-import type { ParsedSearchQuery } from "@/lib/arabic";
+import { parseDecimalInput, type ParsedSearchQuery } from "@/lib/arabic";
 import type { Locale, MarketCode } from "@/lib/format";
 
 interface CatOption {
@@ -49,6 +49,8 @@ export function CatalogClient({
     maxPrice?: string;
     availability?: string;
     sort?: string;
+    page?: string;
+    branch?: string;
   };
   marketCode: MarketCode;
   locale: Locale;
@@ -67,7 +69,26 @@ export function CatalogClient({
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const filterToggleRef = useRef<HTMLButtonElement>(null);
 
-  const activeCategory = initialFilters.category;
+  // UX-008/010: Back / locale switch changes q in the URL; keep the box in
+  // sync (adjust-state-during-render pattern, no effect cascade).
+  const [prevQ, setPrevQ] = useState(initialFilters.q);
+  if (prevQ !== initialFilters.q) {
+    setPrevQ(initialFilters.q);
+    setSearchInput(initialFilters.q ?? "");
+  }
+  const pageStatusRef = useRef<HTMLSpanElement>(null);
+  const paginationFocusRef = useRef(false);
+  useEffect(() => {
+    if (paginationFocusRef.current) {
+      paginationFocusRef.current = false;
+      pageStatusRef.current?.focus();
+    }
+  }, [page]);
+
+  const routeCategory = initialFilters.category;
+  // UX-087/ET-02: a category parsed from free text is an active constraint,
+  // so the sidebar must show it instead of "All Categories".
+  const activeCategory = routeCategory ?? parsedQuery?.category;
   const isCategoryRoute = /\/(jewelry|bullion)\/[^/]+$/.test(pathname);
   const base = `/${marketCode}/${locale}`;
 
@@ -110,6 +131,10 @@ export function CatalogClient({
     const dropped: string[] = [];
     const keep: Record<string, string | undefined> = { ...initialFilters, page: "1" };
     delete keep.category;
+    // A category word inside q must not silently override the chosen type.
+    if (parsedQuery?.category && parsedQuery.category !== slug) {
+      keep.q = rebuildQuery("category");
+    }
     if (toBullion && keep.color) { delete keep.color; dropped.push(isAr ? "لون الذهب" : "gold color"); }
     if ((toBullion !== fromBullion || sizeToWeight) && keep.q) {
       delete keep.q;
@@ -132,17 +157,49 @@ export function CatalogClient({
     router.push(qs ? `${target}?${qs}` : target);
   };
 
+  /** UX-009/011/087: rebuild the free-text query from parsed constraints so
+      one chip can be removed without dropping the rest (or the typed words). */
+  const rebuildQuery = (dropKey?: string): string | undefined => {
+    if (!parsedQuery) return initialFilters.q;
+    const parts: string[] = [];
+    const keep = (key: string) => dropKey !== key;
+    if (parsedQuery.skuCandidate && keep("sku")) parts.push(parsedQuery.skuCandidate);
+    if (parsedQuery.category && keep("category")) parts.push(parsedQuery.category);
+    if (parsedQuery.karat && keep("karat")) parts.push(`عيار ${parsedQuery.karat}`);
+    if (parsedQuery.size && keep("size")) parts.push(`مقاس ${parsedQuery.size}`);
+    if (parsedQuery.weightGrams && keep("weight")) parts.push(`وزن ${parsedQuery.weightGrams} جم`);
+    if (parsedQuery.maxPriceMinor && keep("maxPrice")) parts.push(`تحت ${Math.round(parsedQuery.maxPriceMinor / 100)}`);
+    if (parsedQuery.minPriceMinor && keep("minPrice")) parts.push(`فوق ${Math.round(parsedQuery.minPriceMinor / 100)}`);
+    if (parsedQuery.color && keep("color")) {
+      parts.push(parsedQuery.color === "white" ? "أبيض" : parsedQuery.color === "rose" ? "وردي" : "أصفر");
+    }
+    if (parsedQuery.branchSlug && keep("branch")) parts.push("السيوف");
+    if (keep("text")) parts.push(...parsedQuery.remainingTokens);
+    const q = parts.join(" ").trim();
+    return q || undefined;
+  };
+  const removeParsedChip = (key: string) => {
+    setSearchInput(rebuildQuery(key) ?? "");
+    applyFilter({ q: rebuildQuery(key) });
+  };
+
   const resetAll = () => {
     setNotice(null);
     router.push(pathname);
   };
 
   const applyPrice = (which: "minPrice" | "maxPrice", raw: string) => {
-    const value = raw.trim();
+    // UX-069/T05: accept Arabic-Indic digits and separators, never coerce junk.
+    const parsedRaw = raw.trim() === "" ? null : parseDecimalInput(raw);
+    if (raw.trim() !== "" && (parsedRaw === null || parsedRaw < 0)) {
+      setPriceError(isAr ? "اكتبي سعرًا صحيحًا أكبر من أو يساوي صفر، مثل ٣٠٠٠٠ أو 30000." : "Enter a valid price of zero or more, e.g. 30000.");
+      return;
+    }
+    const value = parsedRaw === null ? "" : String(parsedRaw);
     const min = which === "minPrice" ? value : initialFilters.minPrice ?? "";
     const max = which === "maxPrice" ? value : initialFilters.maxPrice ?? "";
-    const minN = min ? Number(min) : null;
-    const maxN = max ? Number(max) : null;
+    const minN = min ? parseDecimalInput(min) : null;
+    const maxN = max ? parseDecimalInput(max) : null;
     if (
       (minN !== null && (!Number.isFinite(minN) || minN < 0)) ||
       (maxN !== null && (!Number.isFinite(maxN) || maxN < 0)) ||
@@ -178,19 +235,25 @@ export function CatalogClient({
 
   const renderDynamicFacet = () => {
     if (!activeCategory) {
-      const stocked = categories.filter((c) => c.product_count > 0);
-      if (!stocked.length) return null;
+      if (!categories.length) return null;
       return (
         <div className="field catalog-filter-field catalog-dynamic">
           <span className="field-label">{isAr ? "تصفح حسب القطعة" : "Shop by piece"}</span>
           <div className="facet-pills">
-            {stocked.map((c) => (
-              <button key={c.slug} type="button" className="facet-pill" onClick={() => navigateCategory(c.slug)}>
+            {categories.map((c) => (
+              <button key={c.slug} type="button" className="facet-pill" disabled={c.product_count === 0}
+                aria-label={c.product_count === 0
+                  ? isAr ? `${c.name_ar}: لا نتائج بالفلاتر الحالية` : `${c.name_en}: no results with current filters`
+                  : undefined}
+                onClick={() => navigateCategory(c.slug)}>
                 {isAr ? c.name_ar : c.name_en}{" "}
                 <span className="facet-count tabular">({c.product_count})</span>
               </button>
             ))}
           </div>
+          <p className="catalog-dynamic-note">
+            {isAr ? "الأعداد بعد فلاتر البحث الحالية، مش إجمالي الكتالوج." : "Counts reflect the current search and filters, not catalog totals."}
+          </p>
         </div>
       );
     }
@@ -281,15 +344,22 @@ export function CatalogClient({
           value={activeCategory ?? "all"}
           onChange={(e) => navigateCategory(e.target.value)}
         >
-          <option value="all">{isAr ? "كل الأقسام" : "All Categories"}</option>
-          {categories
-            .filter((c) => c.product_count > 0)
-            .map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {isAr ? `${c.name_ar} (${c.product_count})` : `${c.name_en} (${c.product_count})`}
-              </option>
-            ))}
+          <option value="all">
+            {isAr
+              ? `كل الأقسام (${categories.reduce((a, c) => a + c.product_count, 0)})`
+              : `All Categories (${categories.reduce((a, c) => a + c.product_count, 0)})`}
+          </option>
+          {categories.map((c) => (
+            <option key={c.slug} value={c.slug} disabled={c.product_count === 0 && activeCategory !== c.slug}>
+              {isAr ? `${c.name_ar} (${c.product_count})` : `${c.name_en} (${c.product_count})`}
+            </option>
+          ))}
         </select>
+        <p className="catalog-dynamic-note">
+          {isAr
+            ? "الأعداد جنب الفئات بعد البحث والفلاتر الحالية، والفئة بصفر يعني لا نتائج بالشروط دي."
+            : "Category counts reflect the current search and filters; zero means no results under these conditions."}
+        </p>
       </div>
 
       {renderDynamicFacet()}
@@ -332,24 +402,26 @@ export function CatalogClient({
         <span className="field-label" id={`${idPrefix}-price-label`}>{isAr ? "الميزانية (ج.م)" : "Price Range (EGP)"}</span>
         <div className="catalog-price-range" role="group" aria-labelledby={`${idPrefix}-price-label`}>
           <input
-            type="number"
-            inputMode="numeric"
+            type="text"
+            inputMode="decimal"
             min={0}
             aria-label={isAr ? "أقل سعر" : "Minimum price"}
             aria-invalid={!!priceError}
             className="input tabular"
             placeholder={isAr ? "من" : "Min"}
+            key={`min-${initialFilters.minPrice ?? ""}`}
             defaultValue={initialFilters.minPrice ?? ""}
             onBlur={(e) => applyPrice("minPrice", e.target.value)}
           />
           <input
-            type="number"
-            inputMode="numeric"
+            type="text"
+            inputMode="decimal"
             min={0}
             aria-label={isAr ? "أعلى سعر" : "Maximum price"}
             aria-invalid={!!priceError}
             className="input tabular"
             placeholder={isAr ? "إلى" : "Max"}
+            key={`max-${initialFilters.maxPrice ?? ""}`}
             defaultValue={initialFilters.maxPrice ?? ""}
             onBlur={(e) => applyPrice("maxPrice", e.target.value)}
           />
@@ -382,7 +454,7 @@ export function CatalogClient({
   /* Removable active-filter chips (EG-027). */
   const categoryName = categories.find((c) => c.slug === activeCategory);
   const chips: Array<{ key: string; label: string; clear: () => void }> = [];
-  if (activeCategory && !isCategoryRoute && categoryName) {
+  if (routeCategory && !isCategoryRoute && categoryName) {
     chips.push({
       key: "category",
       label: isAr ? categoryName.name_ar : categoryName.name_en,
@@ -405,7 +477,13 @@ export function CatalogClient({
           : isAr ? "ذهب أصفر" : "Yellow gold";
     chips.push({ key: "color", label: colorLabel, clear: () => applyFilter({ color: undefined }) });
   }
-  if (initialFilters.minPrice || initialFilters.maxPrice) {
+  const minPriceN = initialFilters.minPrice ? parseDecimalInput(initialFilters.minPrice) : null;
+  const maxPriceN = initialFilters.maxPrice ? parseDecimalInput(initialFilters.maxPrice) : null;
+  const priceRangeInvalid =
+    (initialFilters.minPrice !== undefined && initialFilters.minPrice !== "" && minPriceN === null) ||
+    (initialFilters.maxPrice !== undefined && initialFilters.maxPrice !== "" && maxPriceN === null) ||
+    (minPriceN !== null && maxPriceN !== null && minPriceN > maxPriceN);
+  if ((initialFilters.minPrice || initialFilters.maxPrice) && !priceRangeInvalid) {
     chips.push({
       key: "price",
       label: isAr
@@ -424,11 +502,18 @@ export function CatalogClient({
       clear: () => applyFilter({ availability: undefined }),
     });
   }
-  if (initialFilters.q) {
+  if (initialFilters.q && (!parsedQuery || parsedQuery.chips.length === 0)) {
     chips.push({
       key: "q",
       label: isAr ? `بحث: ${initialFilters.q}` : `Search: ${initialFilters.q}`,
       clear: () => { setSearchInput(""); applyFilter({ q: undefined }); },
+    });
+  } else if (parsedQuery && parsedQuery.remainingTokens.length > 0 && !parsedQuery.skuCandidate) {
+    const text = parsedQuery.remainingTokens.join(" ");
+    chips.push({
+      key: "q-text",
+      label: isAr ? `بحث: ${text}` : `Search: ${text}`,
+      clear: () => removeParsedChip("text"),
     });
   }
 
@@ -527,13 +612,35 @@ export function CatalogClient({
         </div>
       )}
 
+      {priceRangeInvalid && (
+        <div className="callout callout-error mb-4" role="alert">
+          <span>
+            {isAr
+              ? `نطاق السعر في الرابط (${initialFilters.minPrice ?? "…"} – ${initialFilters.maxPrice ?? "…"}) غير صحيح وغير مطبّق على النتائج دي.`
+              : `The price range in this link (${initialFilters.minPrice ?? "…"} – ${initialFilters.maxPrice ?? "…"}) is invalid and is NOT applied to these results.`}
+          </span>
+          <button type="button" className="btn btn-outline btn-sm" style={{ minHeight: 44 }}
+            onClick={() => applyFilter({ minPrice: undefined, maxPrice: undefined })}>
+            {isAr ? "إزالة النطاق غير الصحيح" : "Remove invalid range"}
+          </button>
+        </div>
+      )}
+
       {parsedQuery && parsedQuery.chips.length > 0 && (
         <div className="catalog-chips" aria-label={isAr ? "فلاتر مفهومة من البحث" : "Parsed search filters"}>
           <span className="catalog-chips-label">{isAr ? "تم فهم البحث كـ:" : "Understood as:"}</span>
           {parsedQuery.chips.map((ch) => (
-            <span key={ch.key + ch.value} className="badge badge-gold">
+            <button
+              key={ch.key + ch.value}
+              type="button"
+              className="filter-chip"
+              style={{ minHeight: 44 }}
+              onClick={() => removeParsedChip(ch.key)}
+              aria-label={isAr ? `إزالة شرط ${ch.labelAr} بس، وباقي الشروط تفضل` : `Remove only the ${ch.labelEn} condition, keep the rest`}
+            >
               {isAr ? ch.labelAr : ch.labelEn}
-            </span>
+              <X size={13} aria-hidden="true" />
+            </button>
           ))}
         </div>
       )}
@@ -581,6 +688,21 @@ export function CatalogClient({
                   ? "لا نتجاوز سقف الميزانية أو شروط المقاس تلقائيًا. جرّبي إزالة فلتر واحد من الأعلى أو مسح الفلاتر."
                   : "We never silently exceed your budget ceiling. Remove one filter above or clear all."}
               </p>
+              {(chips.length > 0 || (parsedQuery && parsedQuery.chips.length > 0)) && (
+                <div className="flex gap-2 flex-wrap mb-4" style={{ justifyContent: "center" }}>
+                  <span className="text-sm text-secondary">{isAr ? "خففي شرطًا واحدًا:" : "Relax one condition:"}</span>
+                  {chips.map((chip) => (
+                    <button key={chip.key} type="button" className="btn btn-outline btn-sm" style={{ minHeight: 44 }} onClick={chip.clear}>
+                      {isAr ? `إزالة: ${chip.label}` : `Remove: ${chip.label}`}
+                    </button>
+                  ))}
+                  {parsedQuery?.chips.map((ch) => (
+                    <button key={ch.key + ch.value} type="button" className="btn btn-outline btn-sm" style={{ minHeight: 44 }} onClick={() => removeParsedChip(ch.key)}>
+                      {isAr ? `إزالة: ${ch.labelAr}` : `Remove: ${ch.labelEn}`}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button type="button" className="btn btn-dark" onClick={resetAll}>
                 {isAr ? "عرض كل المنتجات المتاحة" : "Show all products"}
               </button>
@@ -588,7 +710,19 @@ export function CatalogClient({
           ) : (
             <div className="product-grid catalog-grid">
               {items.map((item) => (
-                <ProductCard key={item.id} item={item} marketCode={marketCode} locale={locale} />
+                <ProductCard
+                  key={item.id}
+                  item={item}
+                  marketCode={marketCode}
+                  locale={locale}
+                  exactMatchLabel={
+                    parsedSize
+                      ? isAr ? `سعر مقاس ${parsedSize} بالظبط` : `Exact size ${parsedSize} price`
+                      : parsedWeight
+                        ? isAr ? `سعر الوزن المطلوب تقريبًا (${parsedWeight} جم)` : `Near your ${parsedWeight} g weight`
+                        : undefined
+                  }
+                />
               ))}
             </div>
           )}
@@ -598,19 +732,25 @@ export function CatalogClient({
               <button
                 type="button"
                 className="btn btn-outline btn-sm catalog-page-btn"
+                style={{ minHeight: 44, minWidth: 44 }}
                 disabled={page <= 1}
-                onClick={() => applyFilter({ page: String(page - 1) })}
+                aria-label={isAr ? "الصفحة السابقة" : "Previous page"}
+                onClick={() => { paginationFocusRef.current = true; applyFilter({ page: String(page - 1) }); }}
               >
                 {isAr ? "السابق" : "Previous"}
               </button>
-              <span className="text-sm text-secondary tabular" aria-current="page">
-                {isAr ? `صفحة ${page} من ${totalPages}` : `Page ${page} of ${totalPages}`}
+              <span ref={pageStatusRef} tabIndex={-1} className="text-sm text-secondary tabular" aria-current="page">
+                {isAr
+                  ? `${total === 0 ? 0 : (page - 1) * 24 + 1}–${(page - 1) * 24 + items.length} من ${total} • صفحة ${page} من ${totalPages}`
+                  : `${total === 0 ? 0 : (page - 1) * 24 + 1}–${(page - 1) * 24 + items.length} of ${total} • Page ${page} of ${totalPages}`}
               </span>
               <button
                 type="button"
                 className="btn btn-outline btn-sm catalog-page-btn"
+                style={{ minHeight: 44, minWidth: 44 }}
                 disabled={page >= totalPages}
-                onClick={() => applyFilter({ page: String(page + 1) })}
+                aria-label={isAr ? "الصفحة التالية" : "Next page"}
+                onClick={() => { paginationFocusRef.current = true; applyFilter({ page: String(page + 1) }); }}
               >
                 {isAr ? "التالي" : "Next"}
               </button>

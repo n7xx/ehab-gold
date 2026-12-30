@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ProductImage as Image } from "@/components/ProductImage";
 import Link from "next/link";
 import { Heart, Sparkles, Trash2, Undo2 } from "lucide-react";
@@ -14,8 +14,33 @@ export default function WishlistPage({ params }: { params: Promise<{ market: str
   const [mCode, setMCode] = useState<MarketCode>("eg");
   const [locale, setLocale] = useState<Locale>("ar");
   const [tab, setTab] = useState<WishlistTab>("saved");
-  const [removed, setRemoved] = useState<ReturnType<typeof useStore>["wishlist"][number] | null>(null);
-  const { wishlist, toggleWishlist } = useStore();
+  const [removed, setRemoved] = useState<{ item: ReturnType<typeof useStore>["wishlist"][number]; index: number } | null>(null);
+  const { wishlist, toggleWishlist, restoreWishlist } = useStore();
+  // UX-017/085: current price/availability revalidated on open; the saved
+  // price stays labelled as the price at save time.
+  const [current, setCurrent] = useState<Record<string, { priceMinor: number; availabilityState: string; labelAr: string; labelEn: string }>>({});
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      wishlist.map(async (it) => {
+        try {
+          const r = await fetch(`/api/v1/products/${encodeURIComponent(it.productId)}`, { cache: "no-store" });
+          if (!r.ok) return null;
+          const d = await r.json();
+          const v = d.variants?.find((x: { id: string }) => x.id === it.variantId)
+            ?? d.variants?.find((x: { availabilityState: string }) => x.availabilityState === "in_stock")
+            ?? d.variants?.[0];
+          return v ? [it.productId + (it.variantId ?? ""), { priceMinor: v.priceMinor, availabilityState: v.availabilityState, labelAr: v.labelAr, labelEn: v.labelEn }] as const : null;
+        } catch { return null; }
+      })
+    ).then((rows) => {
+      if (cancelled) return;
+      setCurrent(Object.fromEntries(rows.filter(Boolean) as Array<readonly [string, { priceMinor: number; availabilityState: string; labelAr: string; labelEn: string }]>));
+    });
+    return () => { cancelled = true; };
+    // Revalidate when the saved set changes, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wishlist.map((w) => w.productId + (w.variantId ?? "")).join(",")]);
 
   useEffect(() => {
     params.then((p) => {
@@ -27,27 +52,22 @@ export default function WishlistPage({ params }: { params: Promise<{ market: str
   const isAr = locale === "ar";
   const base = `/${mCode}/${locale}`;
 
-  /* EG-031: heart-saved pieces are "saved pieces" even if an older build
-     stored them under the shabka list name. Bridal plans live in the builder. */
+  /* UX-085: saved pieces and bridal compositions are separate stores.
+     Saving one piece must never raise the bridal-plan count, whatever the
+     piece is called or whichever legacy list name it was stored under.
+     Bridal plans are built/saved in the builder, so this tab lists none. */
   const savedPieces = wishlist;
-  const bridalPieces = useMemo(
-    () =>
-      wishlist.filter(
-        (it) =>
-          /طقم|شبكة|set|bridal/i.test(`${it.nameAr} ${it.nameEn}`) &&
-          /شبك|shabka|bridal/i.test(it.listName)
-      ),
-    [wishlist]
-  );
+  const bridalPieces: typeof wishlist = [];
   const visible = tab === "saved" ? savedPieces : bridalPieces;
 
   const removeWithUndo = (item: (typeof wishlist)[number]) => {
-    setRemoved(item);
+    setRemoved({ item, index: wishlist.indexOf(item) });
     toggleWishlist(item, item.listName);
   };
   const undoRemove = () => {
     if (!removed) return;
-    toggleWishlist(removed, removed.listName);
+    // Exact record back: same savedAt, same position (UX-085).
+    restoreWishlist(removed.item, removed.index);
     setRemoved(null);
   };
 
@@ -94,8 +114,8 @@ export default function WishlistPage({ params }: { params: Promise<{ market: str
         <div className="wishlist-undo" role="status">
           <span>
             {isAr
-              ? `تمت إزالة «${cleanDisplayName(removed.nameAr)}» من المحفوظة.`
-              : `Removed “${cleanDisplayName(removed.nameEn)}” from saved pieces.`}
+              ? `تمت إزالة «${cleanDisplayName(removed.item.nameAr)}» من المحفوظة.`
+              : `Removed “${cleanDisplayName(removed.item.nameEn)}” from saved pieces.`}
           </span>
           <button type="button" className="btn btn-outline btn-sm" onClick={undoRemove}>
             <Undo2 size={15} aria-hidden="true" />
@@ -139,10 +159,17 @@ export default function WishlistPage({ params }: { params: Promise<{ market: str
           {visible.map((it) => {
             const name = cleanDisplayName(isAr ? it.nameAr : it.nameEn);
             const illustrative = isIllustrativeImage(it.imageUrl);
+            const cur = current[it.productId + (it.variantId ?? "")];
+            const availability = cur?.availabilityState ?? it.availabilityState;
+            const soldOut = availability === "out_of_stock";
+            const variantLabel = isAr
+              ? it.variantLabelAr ?? cur?.labelAr
+              : it.variantLabelEn ?? cur?.labelEn;
+            const productHref = `${base}/products/${it.slug}${it.variantId ? `?variantId=${encodeURIComponent(it.variantId)}` : ""}`;
             return (
-              <article key={it.productId} className="product-card">
+              <article key={it.productId + (it.variantId ?? "")} className="product-card">
                 <div className="product-media">
-                  <Link href={`${base}/products/${it.slug}`} aria-label={name}>
+                  <Link href={productHref} aria-label={name}>
                     <Image
                       src={it.imageUrl}
                       alt={illustrative ? (isAr ? `صورة توضيحية: ${name}` : `Illustrative image: ${name}`) : name}
@@ -159,23 +186,41 @@ export default function WishlistPage({ params }: { params: Promise<{ market: str
                 </div>
                 <div className="product-body">
                   <div className="product-meta-line">
-                    <span>{isAr ? "قطعة محفوظة" : "Saved piece"}</span>
+                    <span>{isAr ? "قطعة محفوظة" : "Saved piece"}{variantLabel ? ` • ${variantLabel}` : it.variantId ? "" : isAr ? " • تصميم (بدون متغير محدد)" : " • design (no exact variant)"}</span>
                     <bdi>{it.karat}K</bdi>
                   </div>
-                  <Link href={`${base}/products/${it.slug}`} className="product-title">
+                  {soldOut && (
+                    <span className="badge badge-neutral" role="status">
+                      {isAr ? "نفدت مؤقتًا — افتحي القطعة لطلب تنبيه توفر" : "Temporarily sold out — open the piece to request an alert"}
+                    </span>
+                  )}
+                  {availability === "transfer" && (
+                    <span className="badge badge-neutral" role="status">
+                      {isAr ? "تُطلب بالنقل بعد التأكيد" : "Branch transfer after confirmation"}
+                    </span>
+                  )}
+                  <Link href={productHref} className="product-title">
                     {name}
                   </Link>
                   <div className="product-price tabular">
-                    <bdi>{formatMoney(it.priceMinor, locale)}</bdi>
+                    <bdi>{formatMoney(cur?.priceMinor ?? it.priceMinor, locale)}</bdi>
+                    {cur && cur.priceMinor !== it.priceMinor && (
+                      <span className="product-price-sub">
+                        {isAr ? ` • كان ${formatMoney(it.priceMinor, locale)} وقت الحفظ` : ` • was ${formatMoney(it.priceMinor, locale)} at save time`}
+                      </span>
+                    )}
                   </div>
                   <div className="product-price-note">
-                    {isAr ? "سعر وقت الحفظ — يتأكد بسعر السوق عند الفتح" : "Price at save time — confirmed live on open"}
+                    {cur
+                      ? isAr ? "السعر الحالي بعد إعادة التحقق" : "Current price after revalidation"
+                      : isAr ? "سعر وقت الحفظ — يتأكد بسعر السوق عند الفتح" : "Price at save time — confirmed live on open"}
                     {it.savedAt ? ` • ${new Date(it.savedAt).toLocaleString(isAr ? "ar-EG" : "en-GB", { timeZone: "Africa/Cairo" })}` : ""}
                   </div>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm mt-2"
-                    aria-label={isAr ? `إزالة ${name} من المحفوظة` : `Remove ${name} from saved`}
+                    style={{ minHeight: 44 }}
+                    aria-label={isAr ? `إزالة ${name}${variantLabel ? ` (${variantLabel})` : ""} من المحفوظة` : `Remove ${name}${variantLabel ? ` (${variantLabel})` : ""} from saved`}
                     onClick={() => removeWithUndo(it)}
                   >
                     <Trash2 size={14} aria-hidden="true" /> {isAr ? "إزالة" : "Remove"}

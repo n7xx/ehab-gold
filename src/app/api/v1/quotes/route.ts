@@ -12,8 +12,10 @@ const QuoteSchema = z.object({
       variantId: z.string().min(1),
       unitId: z.string().nullable().optional(),
       quantity: z.number().int().min(1).max(50),
+      options: z.record(z.string(), z.unknown()).nullable().optional(),
     })
   ).min(1),
+  idempotencyKey: z.string().min(6).max(120).optional(),
   couponCode: z.string().nullable().optional(),
   fulfillmentMethod: z.enum(["delivery", "pickup"]).optional(),
   governorate: z.string().optional(),

@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { trackEvent } from "@/lib/analytics";
+import { multiTabConflict, parseCompareEntries, type CompareEntry } from "@/lib/ux-integrity";
 const CartDrawer = dynamic(() => import("./CartDrawer").then((m) => m.CartDrawer), { ssr: false });
 
 export interface WishlistItemLocal {
@@ -14,6 +15,11 @@ export interface WishlistItemLocal {
   imageUrl: string;
   karat: number;
   priceMinor: number;
+  /** UX-006: exact saved variant when saved from PDP/QuickView. */
+  variantId?: string;
+  variantLabelAr?: string;
+  variantLabelEn?: string;
+  availabilityState?: string;
   listName: string;
   /** When the displayed price was captured (EG-018). */
   savedAt?: string;
@@ -30,11 +36,21 @@ interface StoreContextValue {
   refreshCart: () => Promise<void>;
   wishlist: WishlistItemLocal[];
   toggleWishlist: (item: Omit<WishlistItemLocal, "listName">, listName?: string) => void;
-  isInWishlist: (productId: string) => boolean;
+  /** UX-085: undo restores the exact record, original savedAt and position. */
+  restoreWishlist: (item: WishlistItemLocal, index: number) => void;
+  isInWishlist: (productId: string, variantId?: string) => boolean;
   compareIds: string[];
+  /** UX-016: exact variant captured when each piece was added. */
+  compareEntries: CompareEntry[];
+  isCompared: (productId: string, variantId?: string) => boolean;
+  restoreCompare: (entry: CompareEntry, index: number) => void;
   /** False until localStorage compare/wishlist have been read (EG-004). */
   storeHydrated: boolean;
-  toggleCompare: (productId: string, label?: string) => void;
+  toggleCompare: (
+    productId: string,
+    label?: string,
+    variant?: { variantId?: string; variantLabelAr?: string; variantLabelEn?: string }
+  ) => void;
   clearCompare: () => void;
   toast: (text: string, tone?: ToastMsg["tone"]) => void;
   openCart: () => void;
@@ -44,11 +60,14 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 
 const WL_KEY = "eg_wishlist_v1";
 const CMP_KEY = "eg_compare_v1";
+const CART_PING_KEY = "eg_cart_changed_v1";
 
 export function StoreProvider({ children, locale }: { children: React.ReactNode; locale: "ar" | "en" }) {
   const [cartCount, setCartCount] = useState(0);
   const [wishlist, setWishlist] = useState<WishlistItemLocal[]>([]);
-  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareEntries, setCompareEntries] = useState<CompareEntry[]>([]);
+  const compareIds = React.useMemo(() => compareEntries.map((e) => e.productId), [compareEntries]);
+  const [multiTabMsg, setMultiTabMsg] = useState<string | null>(null);
   const [storeHydrated, setStoreHydrated] = useState(false);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -84,17 +103,23 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
     }, 3400);
   }, []);
 
-  const refreshCart = useCallback(async () => {
+  const refreshCartCount = useCallback(async (broadcast: boolean) => {
     try {
       const res = await fetch("/api/v1/cart", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setCartCount(data.count ?? 0);
+        if (broadcast) {
+          // UX-076: tell other tabs the shared bag changed; they refresh
+          // and say so instead of showing a stale count/selection.
+          try { localStorage.setItem(CART_PING_KEY, JSON.stringify({ at: Date.now(), count: data.count ?? 0 })); } catch {}
+        }
       }
     } catch {
       // ignore offline
     }
   }, []);
+  const refreshCart = useCallback(async () => { await refreshCartCount(true); }, [refreshCartCount]);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,13 +138,9 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
         }
         const savedCmp = localStorage.getItem(CMP_KEY);
         if (savedCmp) {
-          const parsed = JSON.parse(savedCmp);
-          if (Array.isArray(parsed)) {
-            // Dedupe, drop non-strings, cap at the compare limit so a
-            // corrupted or legacy value can never render a false empty
-            // compare page while the badge shows items (EG-004).
-            setCompareIds([...new Set(parsed.filter((x) => typeof x === "string" && x.length > 0))].slice(0, 4));
-          }
+          // Legacy bare-id arrays and new variant entries both parse;
+          // dedupe/cap so a corrupted value cannot fake an empty page.
+          setCompareEntries(parseCompareEntries(JSON.parse(savedCmp)));
         }
       } catch {
         // ignore storage errors
@@ -129,19 +150,35 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
     };
     Promise.resolve().then(() => { if (!cancelled) readStored(); });
     const onStorage = (e: StorageEvent) => {
-      if (e.key === CMP_KEY || e.key === WL_KEY) readStored();
+      if (e.key === CMP_KEY || e.key === WL_KEY) {
+        const conflict = multiTabConflict(e.key === WL_KEY ? "wishlist" : "compare", e.oldValue, e.newValue);
+        readStored();
+        if (conflict) setMultiTabMsg(locale === "ar" ? conflict.messageAr : conflict.messageEn);
+      } else if (e.key === CART_PING_KEY && e.newValue && e.newValue !== e.oldValue) {
+        const conflict = multiTabConflict("cart", e.oldValue, e.newValue);
+        void refreshCartCount(false);
+        if (conflict) setMultiTabMsg(locale === "ar" ? conflict.messageAr : conflict.messageEn);
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => { cancelled = true; window.removeEventListener("storage", onStorage); };
-  }, []);
+  }, [locale, refreshCartCount]);
 
   const toggleWishlist = useCallback(
-    (item: Omit<WishlistItemLocal, "listName">, listName = locale === "ar" ? "شبكتي" : "My Shabka") => {
+    (item: Omit<WishlistItemLocal, "listName">, listName = locale === "ar" ? "المفضلة" : "Wishlist") => {
       setWishlist((prev) => {
-        const exists = prev.some((x) => x.productId === item.productId);
-        const next = exists
-          ? prev.filter((x) => x.productId !== item.productId)
-          : [{ ...item, listName, savedAt: new Date().toISOString() }, ...prev];
+        const exact = prev.some((x) => x.productId === item.productId && (x.variantId ?? "") === (item.variantId ?? ""));
+        const legacy = !exact && item.variantId
+          ? prev.some((x) => x.productId === item.productId && !x.variantId)
+          : false;
+        const exists = exact;
+        const next = exact
+          ? prev.filter((x) => !(x.productId === item.productId && (x.variantId ?? "") === (item.variantId ?? "")))
+          : legacy
+            ? prev.map((x) => x.productId === item.productId && !x.variantId
+                ? { ...item, listName, savedAt: x.savedAt ?? new Date().toISOString() }
+                : x)
+            : [{ ...item, listName, savedAt: item.savedAt ?? new Date().toISOString() }, ...prev];
         try {
           localStorage.setItem(WL_KEY, JSON.stringify(next));
         } catch {
@@ -159,50 +196,117 @@ export function StoreProvider({ children, locale }: { children: React.ReactNode;
     [locale, toast]
   );
 
+  const restoreWishlist = useCallback((item: WishlistItemLocal, index: number) => {
+    setWishlist((prev) => {
+      if (prev.some((x) => x.productId === item.productId && (x.variantId ?? "") === (item.variantId ?? ""))) return prev;
+      const next = [...prev];
+      next.splice(Math.max(0, Math.min(index, next.length)), 0, item);
+      try { localStorage.setItem(WL_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
   const isInWishlist = useCallback(
-    (productId: string) => wishlist.some((x) => x.productId === productId),
+    (productId: string, variantId?: string) => variantId
+      ? wishlist.some((x) => x.productId === productId && x.variantId === variantId)
+      : wishlist.some((x) => x.productId === productId),
     [wishlist]
   );
 
   const toggleCompare = useCallback(
-    (productId: string, label?: string) => {
-      setCompareIds((prev) => {
-        if (prev.includes(productId)) {
-          const next = prev.filter((x) => x !== productId);
-          try { localStorage.setItem(CMP_KEY, JSON.stringify(next)); } catch {}
+    (
+      productId: string,
+      label?: string,
+      variant?: { variantId?: string; variantLabelAr?: string; variantLabelEn?: string }
+    ) => {
+      setCompareEntries((prev) => {
+        const existing = prev.find((e) => e.productId === productId);
+        const sameVariant = existing && (existing.variantId ?? "") === (variant?.variantId ?? "");
+        let next: CompareEntry[];
+        if (existing && sameVariant) {
+          next = prev.filter((e) => e.productId !== productId);
           toast(locale === "ar" ? "تمت الإزالة من المقارنة" : "Removed from compare", "warning");
-          return next;
-        }
-        if (prev.length >= 4) {
+        } else if (existing) {
+          // Same design, different size/color: update the compared
+          // variant explicitly instead of removing or silently keeping.
+          next = prev.map((e) =>
+            e.productId === productId
+              ? { productId, variantId: variant?.variantId, variantLabelAr: variant?.variantLabelAr, variantLabelEn: variant?.variantLabelEn, addedAt: e.addedAt }
+              : e
+          );
+          toast(
+            locale === "ar"
+              ? `اتحدّث متغير المقارنة${variant?.variantLabelAr ? ` إلى ${variant.variantLabelAr}` : ""}`
+              : `Comparison variant updated${variant?.variantLabelEn ? ` to ${variant.variantLabelEn}` : ""}`,
+            "success"
+          );
+        } else if (prev.length >= 4) {
           toast(
             locale === "ar" ? "يمكن مقارنة حتى 4 قطع كحد أقصى" : "You can compare up to 4 items",
             "warning"
           );
           return prev;
+        } else {
+          next = [
+            ...prev,
+            {
+              productId,
+              variantId: variant?.variantId,
+              variantLabelAr: variant?.variantLabelAr,
+              variantLabelEn: variant?.variantLabelEn,
+              addedAt: new Date().toISOString(),
+            },
+          ];
+          toast(
+            locale === "ar"
+              ? `أضيفت للمقارنة (${next.length}/4)${label ? ` — ${label}` : ""}${variant?.variantLabelAr ? ` • ${variant.variantLabelAr}` : ""}`
+              : `Added to compare (${next.length}/4)${variant?.variantLabelEn ? ` • ${variant.variantLabelEn}` : ""}`,
+            "success"
+          );
         }
-        const next = [...prev, productId];
         try { localStorage.setItem(CMP_KEY, JSON.stringify(next)); } catch {}
-        toast(
-          locale === "ar"
-            ? `أضيفت للمقارنة (${next.length}/4)${label ? ` — ${label}` : ""}`
-            : `Added to compare (${next.length}/4)`,
-          "success"
-        );
         return next;
       });
     },
     [locale, toast]
   );
 
+  const isCompared = useCallback(
+    (productId: string, variantId?: string) =>
+      compareEntries.some(
+        (e) => e.productId === productId && (variantId === undefined || (e.variantId ?? "") === variantId)
+      ),
+    [compareEntries]
+  );
+
+  const restoreCompare = useCallback((entry: CompareEntry, index: number) => {
+    setCompareEntries((prev) => {
+      if (prev.some((e) => e.productId === entry.productId) || prev.length >= 4) return prev;
+      const next = [...prev];
+      next.splice(Math.max(0, Math.min(index, next.length)), 0, entry);
+      try { localStorage.setItem(CMP_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
   const clearCompare = useCallback(() => {
-    setCompareIds([]);
+    setCompareEntries([]);
     try { localStorage.setItem(CMP_KEY, "[]"); } catch {}
   }, []);
 
   return (
     <StoreContext.Provider
-      value={{ cartCount, refreshCart, wishlist, toggleWishlist, isInWishlist, compareIds, storeHydrated, toggleCompare, clearCompare, toast, openCart: () => setCartOpen(true) }}
+      value={{ cartCount, refreshCart, wishlist, toggleWishlist, restoreWishlist, isInWishlist, compareIds, compareEntries, isCompared, restoreCompare, storeHydrated, toggleCompare, clearCompare, toast, openCart: () => setCartOpen(true) }}
     >
+      {multiTabMsg && (
+        <div className="multi-tab-banner" role="status">
+          <span>{multiTabMsg}</span>
+          <button type="button" className="btn btn-outline btn-sm" style={{ minHeight: 44 }}
+            onClick={() => setMultiTabMsg(null)}>
+            {locale === "ar" ? "فهمت" : "Got it"}
+          </button>
+        </div>
+      )}
       {children}
       {cartOpen && <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} locale={locale} onChanged={refreshCart} />}
       <div className="toast-container" role="status" aria-live="polite">
@@ -224,8 +328,12 @@ export function useStore() {
       refreshCart: async () => {},
       wishlist: [],
       toggleWishlist: () => {},
+      restoreWishlist: () => {},
       isInWishlist: () => false,
       compareIds: [],
+      compareEntries: [],
+      isCompared: () => false,
+      restoreCompare: () => {},
       storeHydrated: false,
       toggleCompare: () => {},
       clearCompare: () => {},

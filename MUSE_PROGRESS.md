@@ -262,3 +262,9 @@
 - العنوان العام: فرع السيوف — الإسكندرية / El-Seyouf Branch — Alexandria, Egypt، مع تنظيف صفوف Neon القديمة عند العرض وAPI الطلب والحجز.
 - proxy يمرر x-ehab-locale والroot layout يرندر lang/dir خادميا قبل hydration؛ صفحة حالة الدفع ثنائية اللغة.
 - تحقق محلي HTML: 29 مسارا × ar/en، lang/dir صحيحان، لا placeholder عنوان، مؤشر نسخة العرض باق. اختبارات 47/47.
+
+## Deep UX Audit v1 — 2026-12-30
+- Tracker مستقل DEEP_UX_V1_TRACKER.md: 88 UX + flows/state/writing/metrics/roadmap + T01-T30 + ET01-ET14 + device/persona.
+- تنفيذ: variant identity وeligibility ومقاسات زوج وbooking Cairo وcoupon/delivery/cart/quote، بحث وفلاتر ومقارنة ومفضلة وشبكة وهدايا وحاسبات ومخطط، aftercare ونماذج ونقش وmicro-UX وfocus traps وIA خدمات وبدائل PDP ومشاركة وتنبيهات وعدادات ديناميكية وmulti-tab.
+- أدلة: اختبارات 73/73، lint بلا أخطاء، typecheck/build، CDP 20 مسارا موبايل وديسكتوب overflow صفر، سكرينات قبل/بعد في ~/workspace/your_files/ehab-gold/deep-ux-v1/.
+- BLOCKED الحقيقي فقط: جهاز/قارئ شاشة فعلي، مشاركون، اعتماد عنوان وسياسات، SMTP/QR، p75 ميداني، طباعة معايرة.

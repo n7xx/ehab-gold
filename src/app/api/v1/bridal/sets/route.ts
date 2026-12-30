@@ -24,6 +24,7 @@ const SaveSchema = z.object({
   createShareLink: z.boolean().optional(),
   hidePrices: z.boolean().optional(),
   allowVoting: z.boolean().optional(),
+  expiresInDays: z.number().optional(),
 });
 
 async function GET_handler() {
@@ -75,9 +76,11 @@ async function POST_handler(req: NextRequest) {
   );
 
   let shareToken: string | null = null;
+  let expiresAt: string | null = null;
   if (parsed.data.createShareLink) {
     shareToken = crypto.randomBytes(16).toString("hex");
-    const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+    const expiresInDays = [1, 7, 30].includes(parsed.data.expiresInDays ?? 7) ? parsed.data.expiresInDays! : 7;
+    expiresAt = new Date(Date.now() + expiresInDays * 86400000).toISOString();
     db.prepare(
       `INSERT INTO share_tokens (token, resource_type, resource_id, owner_token, hide_prices, allow_voting, revoked, expires_at, created_at)
        VALUES (?, 'bridal_set', ?, ?, ?, ?, 0, ?, ?)`
@@ -92,7 +95,7 @@ async function POST_handler(req: NextRequest) {
     );
   }
 
-  const res = NextResponse.json({ ok: true, id: setId, shareToken }, { status: 201 });
+  const res = NextResponse.json({ ok: true, id: setId, shareToken, expiresAt, hidePrices: parsed.data.hidePrices !== false, allowVoting: parsed.data.allowVoting !== false }, { status: 201 });
   if (setCookie) {
     res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }

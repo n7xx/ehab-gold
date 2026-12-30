@@ -44,12 +44,14 @@ export async function generateMetadata({
   };
 }
 
-export default async function ProductPage({ params }: { params: Promise<Params> }) {
+export default async function ProductPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<{ variantId?: string; qty?: string; sizeHis?: string; sizeHer?: string; engraveHis?: string; engraveHer?: string }> }) {
   const { market, locale, slug } = await params;
+  const sp = await searchParams;
+  const { variantId: initialVariantId } = sp;
   const m = getMarket(market);
   const loc = getLocale(locale);
   await refreshCatalogTables();
-  const data = getProductDetail(slug, m.code);
+  const data = getProductDetail(slug, m.code, initialVariantId);
   if (!data) notFound();
 
   const isAr = loc === "ar";
@@ -79,7 +81,8 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <ProductDetailClient data={data} marketCode={m.code} locale={loc} />
+      <ProductDetailClient data={data} marketCode={m.code} locale={loc} initialVariantId={initialVariantId}
+        initialCustomization={{ qty: sp.qty, sizeHis: sp.sizeHis, sizeHer: sp.sizeHer, engraveHis: sp.engraveHis, engraveHer: sp.engraveHer }} />
     </>
   );
 }

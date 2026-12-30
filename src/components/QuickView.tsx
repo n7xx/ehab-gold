@@ -10,6 +10,7 @@ import { formatGrams, formatMarketTime, formatMoney, type Locale, type MarketCod
 import { cleanDisplayName, isIllustrativeImage } from "./ProductCard";
 import type { CatalogItemView } from "@/lib/store-service";
 import { useStore } from "./StoreProvider";
+import { availabilityBlockReason, isPurchasableAvailability, validatePairCustomization } from "@/lib/ux-integrity";
 
 type Variant = {
   id: string; labelAr: string; labelEn: string; sizeValue: number | null;
@@ -31,40 +32,94 @@ export function QuickView({ item, marketCode, locale, onClose }: {
   const [busy, setBusy] = useState(false);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const closeRef = useRef<HTMLButtonElement>(null);
-  const saved = isInWishlist(item.id);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const active = variants[sel];
+  const saved = isInWishlist(item.id, active?.id ?? item.defaultVariantId);
   const price = active?.priceMinor ?? item.priceMinor;
   const displayName = cleanDisplayName(isAr ? item.nameAr : item.nameEn);
   const illustrative = isIllustrativeImage(active?.imageUrl || item.imageUrl);
-  const activeUnavailable = active?.availabilityState === "out_of_stock";
+  const activeUnavailable = Boolean(active) && !isPurchasableAvailability(active?.availabilityState);
+  const blockReason = active ? availabilityBlockReason(active.availabilityState, locale) : null;
+  const [sizeHis, setSizeHis] = useState("20");
+  const [sizeHer, setSizeHer] = useState("15");
+  const [engraveHis, setEngraveHis] = useState("");
+  const [engraveHer, setEngraveHer] = useState("");
+  const [pairTouched, setPairTouched] = useState(false);
+  const pair = item.isPairBands ? validatePairCustomization({ sizeHis, sizeHer, engraveHis, engraveHer }) : null;
+  const pairInvalid = Boolean(pair && !pair.ok);
 
   const navigatingRef = useRef(false);
   useEffect(() => {
     const y = window.scrollY;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
+    // UX-067/077: trap Tab inside the dialog and make the page behind inert,
+    // including while sizes are loading or after they enable/disable.
+    const backdrop = backdropRef.current;
+    const inerted: HTMLElement[] = [];
+    if (backdrop) {
+      for (const el of Array.from(document.body.children)) {
+        if (el !== backdrop && el instanceof HTMLElement && !el.hasAttribute("inert")) {
+          el.setAttribute("inert", "");
+          inerted.push(el);
+        }
+      }
+    }
+    const focusables = () =>
+      backdrop
+        ? Array.from(
+            backdrop.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )
+          ).filter((el) => el.offsetParent !== null || el === document.activeElement)
+        : [];
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { onClose(); return; }
+      if (e.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) { e.preventDefault(); closeRef.current?.focus(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !backdrop?.contains(active))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (active === last || !backdrop?.contains(active))) {
+        e.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
     let alive = true;
     fetch(`/api/v1/products/${item.slug}?market=${marketCode}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!alive) return;
-        if (d?.variants?.length) { setVariants(d.variants); setLoadState("ready"); }
+        if (d?.variants?.length) {
+          setVariants(d.variants);
+          const idx = d.variants.findIndex((v: Variant) => v.id === item.defaultVariantId);
+          setSel(idx >= 0 ? idx : 0);
+          setLoadState("ready");
+        }
         else setLoadState("error");
       })
       .catch(() => { if (alive) setLoadState("error"); });
     return () => {
       alive = false;
       document.body.style.overflow = "";
-      if (!navigatingRef.current) window.scrollTo(0, y);
-      document.removeEventListener("keydown", onKey);
+      for (const el of inerted) el.removeAttribute("inert");
+      if (!navigatingRef.current) {
+        window.scrollTo(0, y);
+        if (opener && opener.isConnected) opener.focus();
+      }
+      document.removeEventListener("keydown", onKey, true);
     };
-  }, [item.slug, marketCode, onClose]);
+  }, [item.slug, item.defaultVariantId, marketCode, onClose]);
 
   const add = useCallback(async (buyNow: boolean) => {
-    if (!active || busy) return;
-    if (buyNow) {
+    if (!active || busy || !isPurchasableAvailability(active.availabilityState)) return;
+    if (pairInvalid) { setPairTouched(true); return; }
+    const options = pair?.ok ? { ...pair.value } : {};
+    if (buyNow && !item.isPairBands) {
       const sp = new URLSearchParams({ buyNow: item.id, variantId: active.id, qty: "1", ...(active.unitId ? { unitId: active.unitId } : {}) });
       navigatingRef.current = true;
       onClose();
@@ -75,16 +130,22 @@ export function QuickView({ item, marketCode, locale, onClose }: {
     try {
       const res = await fetch("/api/v1/cart", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: item.id, variantId: active.id, unitId: active.unitId, quantity: 1, options: {} }),
+        body: JSON.stringify({ productId: item.id, variantId: active.id, unitId: active.unitId, quantity: 1, options }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) toast(isAr ? json.messageAr || "تعذرت الإضافة" : json.messageEn || "Could not add", "warning");
-      else { await refreshCart(); onClose(); openCart(); }
+      else if (buyNow) {
+        // Pair sizes/engraving travel in the server cart, never in a URL.
+        await refreshCart();
+        navigatingRef.current = true;
+        onClose();
+        router.push(`${base}/checkout`);
+      } else { await refreshCart(); onClose(); openCart(); }
     } finally { setBusy(false); }
-  }, [active, busy, item.id, base, router, onClose, refreshCart, openCart, toast, isAr]);
+  }, [active, busy, pair, pairInvalid, item.id, item.isPairBands, base, router, onClose, refreshCart, openCart, toast, isAr]);
 
   return createPortal(
-    <div className="qv-backdrop" role="dialog" aria-modal="true" aria-label={isAr ? item.nameAr : item.nameEn} onClick={onClose}>
+    <div ref={backdropRef} className="qv-backdrop" role="dialog" aria-modal="true" aria-label={isAr ? item.nameAr : item.nameEn} onClick={onClose}>
       <div className="qv-sheet" onClick={(e) => e.stopPropagation()}>
         <button ref={closeRef} type="button" className="qv-close" onClick={onClose} aria-label={isAr ? "إغلاق" : "Close"}>
           <X size={20} />
@@ -144,37 +205,64 @@ export function QuickView({ item, marketCode, locale, onClose }: {
               <span className="field-label">{isAr ? "اختاري المقاس واللون" : "Choose size & color"}</span>
               <div className="qv-sizes" role="radiogroup" aria-label={isAr ? "المقاس واللون" : "Size and color"}>
                 {variants.map((v, i) => {
-                  const unavailable = v.availabilityState === "out_of_stock";
+                  const unavailable = !isPurchasableAvailability(v.availabilityState);
                   return (
                     <button key={v.id} type="button" role="radio" aria-checked={i === sel}
-                      disabled={unavailable}
-                      aria-label={unavailable ? `${isAr ? v.labelAr : v.labelEn} — ${isAr ? "غير متاح" : "unavailable"}` : undefined}
+                      aria-label={unavailable ? `${isAr ? v.labelAr : v.labelEn} — ${v.availabilityState === "transfer" ? (isAr ? "يحتاج تأكيد نقل" : "transfer confirmation required") : (isAr ? "غير متاح" : "unavailable")}` : undefined}
                       className={`qv-size ${i === sel ? "active" : ""}`} onClick={() => setSel(i)}>
                       {isAr ? v.labelAr : v.labelEn}
-                      {unavailable ? (isAr ? " • نفد" : " • out") : ""}
+                      {v.availabilityState === "transfer" ? (isAr ? " • نقل" : " • transfer") : unavailable ? (isAr ? " • نفد" : " • out") : ""}
                     </button>
                   );
                 })}
               </div>
             </>
           )}
+          {item.isPairBands && (
+            <div className="panel-ivory mb-4">
+              <div className="font-semibold text-sm mb-3">{isAr ? "مقاسان ونقشان مستقلان للدبلتين:" : "Independent sizes & engraving:"}</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div className="field">
+                  <label className="field-label text-xs" htmlFor="qv-size-his">{isAr ? "مقاس الدبلة الأولى" : "Band 1 size"}</label>
+                  <input id="qv-size-his" className="input tabular" inputMode="decimal" value={sizeHis} aria-invalid={Boolean(pairTouched && pair && !pair.ok && pair.field === "sizeHis")} onChange={(e) => setSizeHis(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="field-label text-xs" htmlFor="qv-size-her">{isAr ? "مقاس الدبلة الثانية" : "Band 2 size"}</label>
+                  <input id="qv-size-her" className="input tabular" inputMode="decimal" value={sizeHer} aria-invalid={Boolean(pairTouched && pair && !pair.ok && pair.field === "sizeHer")} onChange={(e) => setSizeHer(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="field-label text-xs" htmlFor="qv-engrave-his">{isAr ? "نقش الأولى (اختياري)" : "Engraving 1"}</label>
+                  <input id="qv-engrave-his" className="input" maxLength={32} value={engraveHis} onChange={(e) => setEngraveHis(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="field-label text-xs" htmlFor="qv-engrave-her">{isAr ? "نقش الثانية (اختياري)" : "Engraving 2"}</label>
+                  <input id="qv-engrave-her" className="input" maxLength={32} value={engraveHer} onChange={(e) => setEngraveHer(e.target.value)} />
+                </div>
+              </div>
+              <p className="text-xs text-muted mt-2">{isAr ? "المقاس برقم صحيح أو نص مقاس بين 14 و22، أو احجز قياسًا في الفرع لو مش متأكد." : "Whole or half sizes 14–22, or book a branch fitting if unsure."}</p>
+              {pairTouched && pair && !pair.ok && <p className="field-error" role="alert">{isAr ? pair.messageAr : pair.messageEn}</p>}
+            </div>
+          )}
+          {blockReason && (
+            <div className="callout callout-warning" role="status"><span>{blockReason}</span></div>
+          )}
           <div className="qv-actions">
             <button type="button" className="btn btn-primary btn-lg" aria-busy={busy}
-              disabled={busy || !active || activeUnavailable} onClick={() => add(false)}>
+              disabled={busy || !active || activeUnavailable || (pairTouched && pairInvalid)} onClick={() => add(false)}>
               <ShoppingBag size={18} />
-              {activeUnavailable ? (isAr ? "المقاس المختار غير متاح" : "Selected size unavailable") : (isAr ? "أضيفي للسلة" : "Add to Bag")}
+              {active?.availabilityState === "transfer" ? (isAr ? "يحتاج تأكيد نقل" : "Transfer confirmation required") : activeUnavailable ? (isAr ? "المقاس المختار غير متاح" : "Selected size unavailable") : (isAr ? "أضيفي للسلة" : "Add to Bag")}
             </button>
             <div className="qv-actions-row">
-              <button type="button" className="btn btn-outline" disabled={busy || !active || activeUnavailable} onClick={() => add(true)}>
+              <button type="button" className="btn btn-outline" disabled={busy || !active || activeUnavailable || (pairTouched && pairInvalid)} onClick={() => add(true)}>
                 {isAr ? "اشتري الآن" : "Buy Now"}
               </button>
               <button type="button" className="btn btn-outline" aria-pressed={saved}
-                onClick={() => toggleWishlist({ productId: item.id, slug: item.slug, nameAr: item.nameAr, nameEn: item.nameEn, imageUrl: item.imageUrl, karat: item.karat, priceMinor: item.priceMinor }, isAr ? "المفضلة" : "Wishlist")}>
+                onClick={() => toggleWishlist({ productId: item.id, slug: item.slug, nameAr: item.nameAr, nameEn: item.nameEn, imageUrl: active?.imageUrl || item.imageUrl, karat: active?.karat ?? item.karat, priceMinor: price, variantId: active?.id ?? item.defaultVariantId, variantLabelAr: active?.labelAr, variantLabelEn: active?.labelEn, availabilityState: active?.availabilityState ?? item.availabilityState }, isAr ? "المفضلة" : "Wishlist")}>
                 <Heart size={18} fill={saved ? "currentColor" : "none"} /> {saved ? (isAr ? "محفوظة" : "Saved") : (isAr ? "المفضلة" : "Wishlist")}
               </button>
             </div>
           </div>
-          <Link href={`${base}/products/${item.slug}`} className="btn-link qv-full" onClick={() => { navigatingRef.current = true; }}>
+          <Link href={`${base}/products/${item.slug}?variantId=${encodeURIComponent(active?.id ?? item.defaultVariantId)}`} className="btn-link qv-full" onClick={() => { navigatingRef.current = true; }}>
             {isAr ? "كل التفاصيل" : "Full details"} {isAr ? <ArrowLeft size={15} /> : <ArrowRight size={15} />}
           </Link>
         </div>

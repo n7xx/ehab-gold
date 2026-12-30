@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { safeProductReturnTo } from "@/lib/ux-integrity";
 import { Printer } from "lucide-react";
 
 const RING_SIZES = [
@@ -19,7 +20,13 @@ const RING_SIZES = [
 
 export default function SizeGuidePage() {
   const pathname = usePathname() ?? "/eg/ar/size-guide";
+  const sp = useSearchParams();
   const base = pathname.split("/").slice(0, 3).join("/") || "/eg/ar";
+  const isAr = !pathname.includes("/en/");
+  // UX-079/020: return to the exact variant + customization the customer
+  // left, validated as a same-site product path (no open redirect, no
+  // silent reset to a default size).
+  const returnTo = safeProductReturnTo(sp.get("returnTo"), base);
   const [piece, setPiece] = useState<"ring" | "bangle" | "chain">("ring");
   const [checks, setChecks] = useState<Record<string, boolean>>({});
 
@@ -30,8 +37,22 @@ export default function SizeGuidePage() {
     "لو بين مقاسين، اخترت الأكبر أو حجزت قياس في الفرع",
   ];
 
+  const returnBanner = returnTo ? (
+    <div className="callout callout-success mb-6 no-print" role="status">
+      <span>
+        {isAr
+          ? "جيت من قطعة محددة. ارجع لها بنفس المقاس واللون والتخصيص اللي اخترته، من غير ما يتصفّر اختيارك."
+          : "You came from a specific piece. Return to it with the same size, color and customization you chose — nothing is reset."}
+      </span>
+      <Link href={returnTo} className="btn btn-dark btn-sm" style={{ minHeight: 44 }}>
+        {isAr ? "ارجع لنفس القطعة والمقاس" : "Back to the same piece and size"}
+      </Link>
+    </div>
+  ) : null;
+
   return (
     <div className="container section-tight" style={{ maxWidth: 900 }}>
+      {returnBanner}
       <div className="section-header">
         <div>
           <span className="eyebrow">دليل المقاسات</span>
@@ -144,6 +165,7 @@ export default function SizeGuidePage() {
           احجز قياس في السيوف
         </Link>
       </div>
+      {returnBanner}
     </div>
   );
 }

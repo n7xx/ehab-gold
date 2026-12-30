@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, newId, nowIso, toPlain, toPlainList } from "@/lib/db";
 import { generateOwnerToken, getOwnerToken, getSessionUser, OWNER_COOKIE } from "@/lib/auth";
-import { createQuoteForLines, getProductDetail } from "@/lib/store-service";
+import { createQuoteForLines, getCouponStatus, getProductDetail } from "@/lib/store-service";
+import { isPurchasableAvailability, validatePairCustomization } from "@/lib/ux-integrity";
 import { durableMutation, durableRead } from "@/lib/pg-sync";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
@@ -47,7 +48,10 @@ function hydrateCart(ownerToken: string) {
 
   const lines = rawLines.map((l) => {
     const det = getProductDetail(l.product_id);
-    const v = det?.variants.find((x) => x.id === l.variant_id) ?? det?.variants[0];
+    // UX-001: never silently substitute another variant for a stored line.
+    const v = det?.variants.find((x) => x.id === l.variant_id);
+    const options = JSON.parse(l.options_json || "{}") as Record<string, unknown>;
+    const pair = det?.product.isPairBands ? validatePairCustomization(options) : null;
     return {
       lineId: l.id,
       productId: l.product_id,
@@ -56,15 +60,23 @@ function hydrateCart(ownerToken: string) {
       nameEn: det?.product.nameEn ?? "",
       imageUrl: v?.imageUrl ?? det?.product.imageUrl ?? "",
       karat: v?.karat ?? det?.product.karat ?? 21,
-      variantId: v?.id ?? l.variant_id,
+      variantId: l.variant_id,
+      variantMissing: !v,
+      sku: v?.sku ?? "",
       variantLabelAr: v?.labelAr ?? "",
       variantLabelEn: v?.labelEn ?? "",
       unitId: l.unit_id ?? v?.unitId ?? null,
       quantity: l.quantity,
       isStandardQty: det?.product.isStandardQty ?? false,
+      isPairBands: det?.product.isPairBands ?? false,
+      pieceCount: det?.product.pieceCount ?? 1,
+      totalPieces: (det?.product.pieceCount ?? 1) * l.quantity,
       maxQty: v?.maxQty ?? 1,
+      unitGrossMicroGrams: v?.grossMicroGrams ?? 0,
+      unitBillableMicroGrams: v?.billableMicroGrams ?? 0,
       grossMicroGrams: (v?.grossMicroGrams ?? 0) * l.quantity,
       billableMicroGrams: (v?.billableMicroGrams ?? 0) * l.quantity,
+      unitPriceMinor: v?.priceMinor ?? 0,
       priceMinor: (v?.priceMinor ?? 0) * l.quantity,
       metalMinor: (v?.metalMinor ?? 0) * l.quantity,
       workmanshipMinor: (v?.workmanshipMinor ?? 0) * l.quantity,
@@ -72,7 +84,9 @@ function hydrateCart(ownerToken: string) {
       availabilityState: v?.availabilityState ?? "out_of_stock",
       branchNameAr: v?.branchNameAr ?? "",
       branchNameEn: v?.branchNameEn ?? "",
-      options: JSON.parse(l.options_json || "{}"),
+      options: pair?.ok ? { ...pair.value } : options,
+      customizationValid: pair ? pair.ok : true,
+      purchasable: Boolean(v) && isPurchasableAvailability(v?.availabilityState),
     };
   });
 
@@ -87,9 +101,11 @@ function hydrateCart(ownerToken: string) {
         variantId: l.variantId,
         unitId: l.unitId,
         quantity: l.quantity,
+        options: l.options,
       })),
       couponCode: cart.coupon_code,
       fulfillmentMethod: "pickup",
+      previewOnly: true,
     });
     if (qRes.ok) {
       quotePreview = qRes.calculation;
@@ -102,6 +118,7 @@ function hydrateCart(ownerToken: string) {
     cartId: cart.id,
     version: cart.version,
     couponCode: cart.coupon_code,
+    couponStatus: getCouponStatus(cart.coupon_code).status,
     lines,
     count: lines.reduce((a, l) => a + l.quantity, 0),
     quotePreview,
@@ -141,7 +158,46 @@ async function POST_handler(req: NextRequest) {
 
   const det = getProductDetail(parsed.data.productId);
   if (!det) {
-    return NextResponse.json({ code: "NOT_FOUND", messageAr: "القطعة غير موجودة." }, { status: 404 });
+    return NextResponse.json({ code: "NOT_FOUND", messageAr: "القطعة غير موجودة.", messageEn: "This piece was not found." }, { status: 404 });
+  }
+  const variant = det.variants.find((v) => v.id === parsed.data.variantId);
+  if (!variant) {
+    return NextResponse.json(
+      { code: "VARIANT_NOT_FOUND", messageAr: "المقاس واللون اللي اخترتهم مش متاحين حاليًا. اختيارك محفوظ، اختار بديل أو اطلب تنبيه.", messageEn: "Your selected size and color are currently unavailable. Choose an alternative or set an alert." },
+      { status: 422 }
+    );
+  }
+  if (parsed.data.unitId && parsed.data.unitId !== variant.unitId) {
+    return NextResponse.json(
+      { code: "UNIT_MISMATCH", messageAr: "الوحدة المختارة لا تخص هذا المقاس واللون.", messageEn: "The selected unit does not belong to this size and color." },
+      { status: 422 }
+    );
+  }
+  if (!isPurchasableAvailability(variant.availabilityState)) {
+    const transfer = variant.availabilityState === "transfer";
+    return NextResponse.json(
+      {
+        code: transfer ? "TRANSFER_REQUIRED" : "STOCK_CONFLICT",
+        messageAr: transfer ? "القطعة دي محتاجة تأكيد نقلها لفرع السيوف قبل الشراء." : "القطعة دي نفدت مؤقتًا.",
+        messageEn: transfer ? "This piece requires confirmed transfer to El-Seyouf before purchase." : "This piece is temporarily sold out.",
+      },
+      { status: 409 }
+    );
+  }
+  let options: Record<string, unknown> = parsed.data.options ?? {};
+  if (det.product.isPairBands) {
+    const pair = validatePairCustomization(options);
+    if (!pair.ok) {
+      return NextResponse.json({ code: "CUSTOMIZATION_INCOMPLETE", field: pair.field, messageAr: pair.messageAr, messageEn: pair.messageEn }, { status: 422 });
+    }
+    options = { ...pair.value };
+  }
+  const quantity = det.product.isStandardQty ? parsed.data.quantity : 1;
+  if (det.product.isStandardQty && quantity > variant.maxQty) {
+    return NextResponse.json(
+      { code: "STOCK_CONFLICT", messageAr: `المتاح حاليًا ${variant.maxQty} فقط.`, messageEn: `Only ${variant.maxQty} available right now.` },
+      { status: 409 }
+    );
   }
 
   // Check duplicate unique item
@@ -152,7 +208,15 @@ async function POST_handler(req: NextRequest) {
   );
   if (existing) {
     if (det.product.isStandardQty) {
-      db.prepare("UPDATE cart_lines SET quantity = quantity + ? WHERE id = ?").run(parsed.data.quantity, existing.id);
+      if (existing.quantity + quantity > variant.maxQty) {
+        return NextResponse.json(
+          { code: "STOCK_CONFLICT", messageAr: `المتاح حاليًا ${variant.maxQty} فقط، وسلتك فيها ${existing.quantity}.`, messageEn: `Only ${variant.maxQty} available; your bag already has ${existing.quantity}.`, cart: hydrateCart(owner) },
+          { status: 409 }
+        );
+      }
+      db.prepare("UPDATE cart_lines SET quantity = quantity + ? WHERE id = ?").run(quantity, existing.id);
+    } else if (det.product.isPairBands) {
+      db.prepare("UPDATE cart_lines SET options_json = ? WHERE id = ?").run(JSON.stringify(options), existing.id);
     } else {
       return NextResponse.json(
         {
@@ -173,9 +237,9 @@ async function POST_handler(req: NextRequest) {
       cart.id,
       parsed.data.productId,
       parsed.data.variantId,
-      parsed.data.unitId ?? null,
-      det.product.isStandardQty ? parsed.data.quantity : 1,
-      JSON.stringify(parsed.data.options ?? {}),
+      variant.unitId,
+      quantity,
+      JSON.stringify(options),
       nowIso()
     );
   }
@@ -201,9 +265,32 @@ async function PATCH_handler(req: NextRequest) {
       cart.id
     );
   }
-  if (body.lineId && typeof body.quantity === "number") {
-    const qty = Math.max(1, Math.min(50, Math.floor(body.quantity)));
-    db.prepare("UPDATE cart_lines SET quantity = ? WHERE id = ? AND cart_id = ?").run(qty, body.lineId, cart.id);
+  if (body.lineId && (typeof body.quantity === "number" || body.options !== undefined)) {
+    const line = toPlain<{ id: string; product_id: string; variant_id: string; quantity: number; options_json: string }>(
+      db.prepare("SELECT * FROM cart_lines WHERE id = ? AND cart_id = ?").get(body.lineId, cart.id)
+    );
+    if (!line) return NextResponse.json({ code: "NOT_FOUND", messageAr: "سطر السلة غير موجود.", messageEn: "Cart line not found." }, { status: 404 });
+    const det = getProductDetail(line.product_id);
+    const variant = det?.variants.find((v) => v.id === line.variant_id);
+    if (typeof body.quantity === "number") {
+      if (!det?.product.isStandardQty) {
+        return NextResponse.json({ code: "INVALID_QUANTITY", messageAr: "القطعة الفريدة أو الطقم الكامل بعدد واحد فقط.", messageEn: "A unique piece or full set is quantity one only." }, { status: 422 });
+      }
+      if (!Number.isInteger(body.quantity) || body.quantity < 1 || body.quantity > (variant?.maxQty ?? 1)) {
+        return NextResponse.json({ code: "STOCK_CONFLICT", messageAr: `الكمية لازم تكون بين 1 و${variant?.maxQty ?? 1}.`, messageEn: `Quantity must be between 1 and ${variant?.maxQty ?? 1}.` }, { status: 422 });
+      }
+      db.prepare("UPDATE cart_lines SET quantity = ? WHERE id = ? AND cart_id = ?").run(body.quantity, body.lineId, cart.id);
+    }
+    if (body.options !== undefined) {
+      if (!det?.product.isPairBands) {
+        return NextResponse.json({ code: "CUSTOMIZATION_NOT_SUPPORTED", messageAr: "القطعة دي ملهاش مقاسات مخصصة قابلة للتعديل.", messageEn: "This piece has no editable custom sizes." }, { status: 422 });
+      }
+      const pair = validatePairCustomization(body.options as Record<string, unknown>);
+      if (!pair.ok) {
+        return NextResponse.json({ code: "CUSTOMIZATION_INCOMPLETE", field: pair.field, messageAr: pair.messageAr, messageEn: pair.messageEn }, { status: 422 });
+      }
+      db.prepare("UPDATE cart_lines SET options_json = ? WHERE id = ? AND cart_id = ?").run(JSON.stringify(pair.value), body.lineId, cart.id);
+    }
     db.prepare("UPDATE carts SET version = version + 1, updated_at = ? WHERE id = ?").run(nowIso(), cart.id);
   }
 

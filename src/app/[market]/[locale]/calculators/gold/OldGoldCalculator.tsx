@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { parseDecimalInput } from "@/lib/arabic";
 import { formatMoney, type Locale, type MarketCode } from "@/lib/format";
@@ -49,11 +49,34 @@ export function OldGoldCalculator({
     { id: 2, karat: 18, gross: "3", nonGold: "0.5" },
   ]);
   const [nextId, setNextId] = useState(3);
+  const [usePartialConfirmed, setUsePartialConfirmed] = useState(false);
 
   const results = useMemo(() => rows.map((r) => calcRow(r, buyRatesMinor, isAr)), [rows, buyRatesMinor, isAr]);
   const valid = results.filter((r) => r.valueMinor !== null);
   const totalMinor = valid.reduce((a, r) => a + (r.valueMinor ?? 0), 0);
   const partial = valid.length !== rows.length;
+
+  // UX-053: carry an editable, clearly-indicative summary into the exchange
+  // request form on this device only. It is never a balance or a discount.
+  useEffect(() => {
+    try {
+      const line = (r: Row, i: number, ar: boolean) => {
+        const res = results[i];
+        const net = res.netGrams !== null ? res.netGrams.toFixed(2) : (ar ? "غير صالح" : "invalid");
+        const val = res.valueMinor !== null ? formatMoney(res.valueMinor, ar ? "ar" : "en") : (ar ? "غير متاح" : "unavailable");
+        return ar
+          ? `قطعة ${i + 1}: عيار ${r.karat}، إجمالي ${r.gross || "-"} جم، فصوص/غير ذهب ${r.nonGold || "0"} جم، صافي ${net} جم، قيمة تقديرية ${val}`
+          : `Piece ${i + 1}: ${r.karat}K, gross ${r.gross || "-"}g, stones/non-gold ${r.nonGold || "0"}g, net ${net}g, estimated ${val}`;
+      };
+      const total = (ar: boolean) => valid.length ? formatMoney(totalMinor, ar ? "ar" : "en") : (ar ? "غير متاح" : "unavailable");
+      sessionStorage.setItem("eg-exchange-carry", JSON.stringify({
+        summaryAr: [...rows.map((r, i) => line(r, i, true)), `${partial ? "إجمالي جزئي (صفوف صالحة فقط)" : "الإجمالي التقديري"}: ${total(true)} (استرشادي، ليس رصيدًا)`].join("\n"),
+        summaryEn: [...rows.map((r, i) => line(r, i, false)), `${partial ? "Partial total (valid rows only)" : "Estimated total"}: ${total(false)} (indicative, not credit)`].join("\n"),
+        partial,
+        savedAt: new Date().toISOString(),
+      }));
+    } catch { /* private mode: carry is optional */ }
+  }, [rows, results, valid.length, totalMinor, partial]);
 
   const update = (id: number, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -137,18 +160,33 @@ export function OldGoldCalculator({
           <bdi className="tabular text-gold">{valid.length ? formatMoney(totalMinor, locale) : isAr ? "غير متاح" : "Unavailable"}</bdi>
         </div>
         {partial && (
-          <p className="text-xs text-secondary mt-1">
-            {isAr ? "فيه صف غير صالح أو سعر مفقود، فالإجمالي ده جزئي ومش نهائي." : "A row is invalid or a rate is missing, so this total is partial, not final."}
-          </p>
+          <>
+            <p className="text-xs text-secondary mt-1" role="alert">
+              {isAr
+                ? `فيه ${rows.length - valid.length} قطعة محتاجة مراجعة، فالإجمالي ده للصفوف الصالحة بس ومش قيمة نهائية ولا رصيد.`
+                : `${rows.length - valid.length} item(s) need review, so this total covers valid rows only; it is not a final value or credit.`}
+            </p>
+            <label className="flex gap-2 items-center mt-2 text-sm">
+              <input type="checkbox" checked={usePartialConfirmed} onChange={(e) => setUsePartialConfirmed(e.target.checked)} />
+              <span>{isAr ? "فاهمة إنها قيمة جزئية، واستخدمي الصفوف الصالحة بس للتصفح" : "I understand this is partial; use valid rows only for browsing"}</span>
+            </label>
+          </>
         )}
         <div className="flex gap-2 flex-wrap mt-3">
           <Link href={`${base}/book?service=exchange_valuation`} className="btn btn-dark btn-sm">
             {isAr ? "احجز تقييم في السيوف" : "Book a valuation at El-Seyouf"}
           </Link>
-          {valid.length > 0 && totalMinor > 0 && (
+          {valid.length > 0 && totalMinor > 0 && (!partial || usePartialConfirmed) && (
             <Link href={`${base}/shop?maxPrice=${Math.floor(totalMinor / 100)}`} className="btn btn-outline btn-sm">
-              {isAr ? "شوف قطع في حدود القيمة دي" : "See pieces within this value"}
+              {partial
+                ? isAr ? "شوف قطع في حدود القيمة الجزئية دي" : "See pieces within this partial value"
+                : isAr ? "شوف قطع في حدود القيمة دي" : "See pieces within this value"}
             </Link>
+          )}
+          {partial && valid.length > 0 && !usePartialConfirmed && (
+            <span className="text-xs text-muted" role="status">
+              {isAr ? "رابط التصفح بالميزانية متوقف لحد ما تأكدي استخدام القيمة الجزئية أو تصلحي الصفوف." : "Budget browsing is paused until you confirm the partial value or fix the rows."}
+            </span>
           )}
           <Link href={`${base}/exchange`} className="btn btn-outline btn-sm">
             {isAr ? "إزاي بيتم الاستبدال؟" : "How exchange works"}

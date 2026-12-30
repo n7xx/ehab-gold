@@ -6,7 +6,10 @@ import { parseDecimalInput } from "@/lib/arabic";
 import { formatGrams, formatMoney, type Locale, type MarketCode } from "@/lib/format";
 import type { CatalogItemView } from "@/lib/store-service";
 
-const NO_SIZE_CATS = ["necklaces", "pendants", "earrings", "bracelets", "coins", "bars", "anklets"];
+// UX-082: only categories that provably need no size/length fit check.
+// Necklaces, bracelets and anklets have a fixed length (e.g. 18 cm), so
+// they must never be sold as "no size needed" when the size is unknown.
+const NO_SIZE_CATS = ["pendants", "earrings", "coins", "bars"];
 const OCCASIONS: Array<[string, string, string[]]> = [
   ["birthday", "عيد ميلاد", ["pendants", "earrings", "bracelets", "necklaces"]],
   ["engagement", "خطوبة", ["rings", "bands", "sets", "necklaces"]],
@@ -47,15 +50,29 @@ export function GiftSteps({
   const [recipient, setRecipient] = useState("any");
   const [style, setStyle] = useState("any");
   const [budgetStr, setBudgetStr] = useState(String(initialBudgetEgp));
+  const [noCap, setNoCap] = useState(false);
+  const [budgetTouched, setBudgetTouched] = useState(false);
   const [sizeKnown, setSizeKnown] = useState<"unknown" | "known">("unknown");
 
   const budgetEgp = parseDecimalInput(budgetStr);
-  const budgetMinor = budgetEgp !== null && budgetEgp > 0 ? Math.round(budgetEgp * 100) : null;
+  // UX-036: invalid budget (abc / -1 / 0 / empty without explicit no-cap)
+  // is an error, never an implicit unlimited budget.
+  const budgetInvalid = !noCap && (budgetEgp === null || budgetEgp <= 0);
+  const budgetMinor = !noCap && !budgetInvalid && budgetEgp !== null ? Math.round(budgetEgp * 100) : null;
+  const goToStep = (next: number) => {
+    if (next === 4 && budgetInvalid) {
+      setBudgetTouched(true);
+      setStep(3);
+      return;
+    }
+    setStep(next);
+  };
 
   const results = useMemo(() => {
     const occCats = OCCASIONS.find(([k]) => k === occasion)?.[2] ?? [];
     const recCats = RECIPIENTS.find(([k]) => k === recipient)?.[2] ?? [];
     const styleTag = STYLES.find(([k]) => k === style)?.[2] ?? "";
+    if (budgetInvalid) return [];
     return items
       .filter((i) => i.availabilityState === "in_stock" && i.priceMinor > 0)
       .filter((i) => budgetMinor === null || i.priceMinor <= budgetMinor)
@@ -70,7 +87,7 @@ export function GiftSteps({
       .sort((a, b) => b.score - a.score || b.item.priceMinor - a.item.priceMinor)
       .slice(0, 8)
       .map((x) => x.item);
-  }, [items, occasion, recipient, style, budgetMinor, sizeKnown]);
+  }, [items, occasion, recipient, style, budgetMinor, budgetInvalid, sizeKnown]);
 
   const pills = (
     label: string,
@@ -101,7 +118,7 @@ export function GiftSteps({
         {steps.map((s, i) => (
           <li key={s}>
             <button type="button" className={`tab-pill ${step === i + 1 ? "active" : ""}`}
-              aria-current={step === i + 1 ? "step" : undefined} onClick={() => setStep(i + 1)}>
+              aria-current={step === i + 1 ? "step" : undefined} onClick={() => goToStep(i + 1)}>
               {i + 1}. {s}
             </button>
           </li>
@@ -120,10 +137,22 @@ export function GiftSteps({
           <>
             <div className="field mb-4">
               <label className="field-label" htmlFor="gift-budget">{isAr ? "ميزانيتك كام؟ (ج.م، شامل المصنعية)" : "Budget (EGP, incl. workmanship)"}</label>
-              <input id="gift-budget" className="input tabular" inputMode="decimal" value={budgetStr} onChange={(e) => setBudgetStr(e.target.value)} />
+              <input id="gift-budget" className="input tabular" inputMode="decimal" value={budgetStr} disabled={noCap}
+                aria-invalid={budgetTouched && budgetInvalid}
+                aria-describedby={budgetTouched && budgetInvalid ? "gift-budget-error" : undefined}
+                onChange={(e) => { setBudgetStr(e.target.value); setBudgetTouched(true); }} />
+              {budgetTouched && budgetInvalid && (
+                <p id="gift-budget-error" className="field-error" role="alert">
+                  {isAr ? "اكتبي ميزانية صحيحة أكبر من صفر، أو اختاري «بدون سقف» صراحة." : "Enter a valid positive budget, or explicitly choose “No budget limit.”"}
+                </p>
+              )}
+              <label className="flex gap-2 items-center mt-2 text-sm">
+                <input type="checkbox" checked={noCap} onChange={(e) => setNoCap(e.target.checked)} />
+                <span>{isAr ? "بدون سقف ميزانية" : "No budget limit"}</span>
+              </label>
               <div className="flex gap-2 flex-wrap mt-2">
                 {[15000, 25000, 40000, 75000].map((b) => (
-                  <button key={b} type="button" className={`tab-pill ${budgetEgp === b ? "active" : ""}`} onClick={() => setBudgetStr(String(b))}>
+                  <button key={b} type="button" className={`tab-pill ${!noCap && budgetEgp === b ? "active" : ""}`} onClick={() => { setNoCap(false); setBudgetStr(String(b)); }}>
                     {isAr ? `أقل من ${b.toLocaleString("en-US")} ج.م` : `Under ${b.toLocaleString("en-US")} EGP`}
                   </button>
                 ))}
@@ -133,7 +162,7 @@ export function GiftSteps({
               [["unknown", "لا أعرف المقاس"], ["known", "أعرف المقاس"]],
               sizeKnown, (v) => setSizeKnown(v as "unknown" | "known"))}
             {sizeKnown === "unknown" && (
-              <p className="text-xs text-muted">{isAr ? "هنقترح قطعًا لا تحتاج مقاسًا: سلاسل ودلايات وحلقان وأساور وجنيهات." : "We will suggest no-size-needed pieces."}</p>
+              <p className="text-xs text-muted">{isAr ? "هنقترح بس قطعًا لا تحتاج مقاسًا ولا طولًا: دلايات وحلقان وجنيهات وسبائك. الأساور والسلاسل ليها طول ثابت (مثل 18 سم) فمش هنقول إنها تناسب أي مقاس." : "Only pieces needing no size or length: pendants, earrings, coins and bars. Bracelets and necklaces have a fixed length, so we never claim they fit everyone."}</p>
             )}
           </>
         )}
@@ -146,7 +175,7 @@ export function GiftSteps({
         )}
         <div className="flex gap-2 mt-4">
           {step > 1 && <button type="button" className="btn btn-outline btn-sm" onClick={() => setStep(step - 1)}>{isAr ? "السابق" : "Back"}</button>}
-          {step < 4 && <button type="button" className="btn btn-dark btn-sm" onClick={() => setStep(step + 1)}>{isAr ? "التالي" : "Next"}</button>}
+          {step < 4 && <button type="button" className="btn btn-dark btn-sm" style={{ minHeight: 44 }} onClick={() => goToStep(step + 1)}>{isAr ? "التالي" : "Next"}</button>}
         </div>
       </div>
 
@@ -155,7 +184,7 @@ export function GiftSteps({
           <div className="panel-ivory">
             <p className="text-sm text-secondary mb-3">{isAr ? "لا توجد هدية متاحة مطابقة الآن. غيّر شرطًا واحدًا باختيارك:" : "No matching available gift now. Change one condition:"}</p>
             <div className="flex gap-2 flex-wrap">
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => { setBudgetStr(""); }}>{isAr ? "بدون سقف ميزانية" : "No budget cap"}</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setNoCap(true)}>{isAr ? "بدون سقف ميزانية" : "No budget cap"}</button>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => setStep(3)}>{isAr ? "عدّل الميزانية/المقاس" : "Edit budget/size"}</button>
             </div>
           </div>
@@ -165,8 +194,11 @@ export function GiftSteps({
               <article key={item.id} className="panel flex-col gap-2">
                 <div className="flex gap-2 flex-wrap">
                   <span className="badge badge-gold">{item.karat}K • {formatGrams(item.billableMicroGrams, locale)}</span>
-                  {NO_SIZE_CATS.includes(item.categorySlug) && (
-                    <span className="badge badge-emerald">{isAr ? "لا تحتاج مقاسًا" : "No size needed"}</span>
+                  {sizeKnown === "unknown" && NO_SIZE_CATS.includes(item.categorySlug) && (
+                    <span className="badge badge-emerald">{isAr ? "لا تحتاج مقاسًا ولا طولًا" : "No size or length needed"}</span>
+                  )}
+                  {!NO_SIZE_CATS.includes(item.categorySlug) && (
+                    <span className="badge badge-neutral">{isAr ? "ليها مقاس/طول — اتأكدي من المناسبة في صفحة القطعة" : "Has a size/length — check fit on the piece page"}</span>
                   )}
                 </div>
                 <h3 style={{ fontSize: "1.05rem", margin: 0 }}>{isAr ? item.nameAr : item.nameEn}</h3>

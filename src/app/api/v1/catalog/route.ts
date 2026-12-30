@@ -18,6 +18,8 @@ async function GET_handler(req: NextRequest) {
     minPriceMinor: sp.get("minPrice") ? Math.round(Number(sp.get("minPrice")) * 100) : undefined,
     maxPriceMinor: sp.get("maxPrice") ? Math.round(Number(sp.get("maxPrice")) * 100) : undefined,
     branchSlug: sp.get("branch") ?? undefined,
+    sizeValue: sp.get("size") && Number.isFinite(Number(sp.get("size"))) ? Number(sp.get("size")) : undefined,
+    lengthCm: sp.get("length") && Number.isFinite(Number(sp.get("length"))) ? Number(sp.get("length")) : undefined,
     availability: sp.get("availability") ?? undefined,
     sort: (sp.get("sort") as "relevance" | "newest" | "price_asc" | "price_desc" | "weight_asc" | "weight_desc" | "workmanship_asc") ?? "relevance",
     featured: sp.get("featured") === "1",

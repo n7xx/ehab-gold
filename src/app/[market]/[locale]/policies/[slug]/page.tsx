@@ -22,6 +22,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ market:
   const p = toPlain<Record<string, unknown>>(getDb().prepare("SELECT * FROM policy_versions WHERE slug = ?").get(slug));
   if (!p) notFound();
   const body = isAr ? String(p.body_ar) : String(p.body_en);
+  const isDemoPolicy = /demo/i.test(String(p.version));
   const paragraphs = body.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
 
   return (
@@ -37,10 +38,17 @@ export default async function PolicyPage({ params }: { params: Promise<{ market:
         <div className="panel-ivory mb-4">
           <h2 style={{ fontSize: "1.05rem", marginBottom: 6 }}>{isAr ? "ببساطة" : "In plain terms"}</h2>
           <p className="text-sm text-secondary" style={{ margin: 0 }}>
-            {isAr
-              ? "دي السياسة المعتمدة بنصها الكامل تحت. لو أي بند مش واضح، اسأل فرع السيوف قبل الشراء أو الحجز، وحقوقك القانونية محفوظة في كل الأحوال."
-              : "This is the approved policy in full below. If any clause is unclear, ask El-Seyouf branch before buying or booking; your legal rights stand regardless."}
+            {isDemoPolicy
+              ? (isAr
+                ? "دي نسخة عرض تجريبية من النص، مش سياسة نهائية معتمدة من المحل، فما تعتمدش عليها كحقوق أو رسوم أو مدد ملزمة. قبل أي شراء أو حجز أو دفع، اسأل فرع السيوف: إيه اللي ينطبق، وإمتى، وإزاي، ومين يدفع إيه، وإيه الاستثناءات، وخد الإجابة مكتوبة في فاتورتك أو عقدك."
+                : "This is a demo version of the text, not a final policy approved by the store, so do not rely on it for binding rights, fees, or deadlines. Before buying, booking, or paying, ask El-Seyouf: what applies, when, how, who pays what, and what the exceptions are, and get the answer in writing on your invoice or contract.")
+              : (isAr
+                ? "دي السياسة المعتمدة بنصها الكامل تحت. لو أي بند مش واضح، اسأل فرع السيوف قبل الشراء أو الحجز، وحقوقك القانونية محفوظة في كل الأحوال."
+                : "This is the approved policy in full below. If any clause is unclear, ask El-Seyouf branch before buying or booking; your legal rights stand regardless.")}
           </p>
+          {isDemoPolicy && (
+            <span className="badge badge-amber mt-2">{isAr ? "نسخة تجريبية، تحتاج اعتماد المحل قبل الإطلاق" : "Demo version, needs store approval before launch"}</span>
+          )}
         </div>
 
         {paragraphs.length > 1 ? (

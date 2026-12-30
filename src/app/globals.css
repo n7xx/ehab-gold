@@ -3903,3 +3903,144 @@ input[type="checkbox"]{width:22px;height:22px;min-width:22px;accent-color:#71532
  .data-table caption{white-space:normal;overflow-wrap:anywhere;line-height:1.7}
  .data-table .btn{min-height:44px;padding-inline:10px;white-space:normal}
 }
+
+/* ===== Deep UX Track C: premium micro-UX layer (UX-061..076) =====
+   Same brand, fonts, Egypt market and price ticker. Noticeable polish:
+   deeper ivory/gold surfaces, calmer focus, real touch targets, honest
+   loading/error/offline/empty states, dialog depth, 200% zoom reflow. */
+body {
+  background:
+    radial-gradient(110rem 40rem at 88% -10rem, rgba(217, 184, 120, 0.20), transparent 62%),
+    radial-gradient(70rem 30rem at -10% 22rem, rgba(217, 184, 120, 0.10), transparent 60%),
+    linear-gradient(180deg, #fbf7ee 0%, var(--ivory) 340px);
+}
+.section-title { letter-spacing: -0.01em; }
+.eyebrow { color: var(--gold-dark); font-weight: 700; }
+.panel {
+  background: linear-gradient(165deg, #fffdf8 0%, #fbf4e4 100%);
+  border: 1px solid #e0cfa8;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+}
+.panel-ivory {
+  background: linear-gradient(160deg, #f8efdb, #f1e4c8);
+  border: 1px solid #e4d2ab;
+  border-radius: var(--radius-card);
+}
+.service-card, .learn-card {
+  background: linear-gradient(165deg, #fffdf8, #f7ecd4);
+  border: 1px solid #e0cfa8;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.service-card:hover, .learn-card:hover, .service-card:focus-visible, .learn-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--champagne);
+  box-shadow: var(--shadow-lift);
+}
+.btn { border-radius: 10px; font-weight: 700; }
+.btn-primary {
+  background: linear-gradient(135deg, #e8cf96 0%, var(--champagne) 55%, #b98f45 100%);
+  color: #1c1305;
+  box-shadow: 0 10px 24px -14px rgba(110, 76, 22, 0.65);
+}
+.btn-sm { min-height: 44px; }
+.btn-link { min-height: 44px; display: inline-flex; align-items: center; }
+.tab-pill { min-height: 44px; padding-inline: 18px; }
+.icon-action, .lang-switch-btn, .mobile-nav-item { min-width: 44px; min-height: 44px; }
+.footer-col a { min-height: 44px; }
+
+/* Focus: always visible, never clipped by sticky chrome */
+:focus-visible {
+  outline: 3px solid #8a5a12;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.site-footer :focus-visible, .site-header :focus-visible, .section-dark :focus-visible {
+  outline-color: var(--champagne-soft);
+}
+
+/* Forms: 16px inputs stop iOS zoom; invalid is never colour-only */
+.input, .select, .textarea, select.input { font-size: 16px; min-height: 50px; border-radius: 10px; }
+.textarea { line-height: 1.8; resize: vertical; }
+.input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] {
+  border: 2px solid #9c2b2b;
+  background: #fff8f6;
+}
+.field-error { display: block; color: #8c1d1d; font-weight: 700; }
+.premium-form .field-label { font-weight: 700; color: var(--ink); }
+.callout { border-radius: var(--radius-card); border: 1px solid var(--hairline); }
+.callout-error { border-color: #d9a3a3; background: #fdf1ef; }
+.callout-warning { border-color: #e0c48a; background: #fdf6e0; }
+
+/* Loading vs empty vs error are visually distinct */
+.skeleton {
+  min-height: 18px; border-radius: 8px; margin-block: 10px;
+  background: linear-gradient(100deg, #eee2c8 40%, #fbf4e2 50%, #eee2c8 60%);
+  background-size: 200% 100%;
+  animation: eg-skeleton 1.4s ease-in-out infinite;
+}
+.skeleton-line { height: 18px; }
+.skeleton-line.short { width: 55%; }
+@keyframes eg-skeleton { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.empty-state {
+  background: linear-gradient(165deg, #fffdf8, #f7ecd4);
+  border: 1px dashed #cdb27e;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+  padding: clamp(24px, 4vw, 44px);
+}
+.offline-banner {
+  background: #3a2a08; color: #f7e8c4; text-align: center;
+  padding: 10px 16px; font-size: 0.9rem; line-height: 1.7;
+  border-bottom: 1px solid var(--champagne);
+}
+
+/* Dialogs: depth + no hidden focus behind overlay */
+.qv-backdrop, .modal-backdrop {
+  background: rgba(10, 8, 5, 0.66);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.qv-sheet, .modal-card {
+  border: 1px solid rgba(217, 184, 120, 0.55);
+  border-radius: 18px;
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.65);
+}
+.qv-close { min-width: 44px; min-height: 44px; }
+
+/* Order timeline */
+.track-timeline {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 8px; list-style: none; margin: 18px 0 4px; padding: 0;
+}
+.track-timeline li {
+  border: 1px solid var(--hairline); border-radius: 10px; padding: 10px 12px;
+  font-size: 0.86rem; color: var(--ink-muted); background: #fffdf8;
+}
+.track-timeline li.done { border-color: #9fc7ae; color: #14532d; background: #eef7f0; }
+.track-timeline li.current { border: 2px solid var(--champagne); color: var(--ink); font-weight: 800; background: #fdf6e0; }
+
+/* Tables scroll locally, page never overflows at 200% zoom */
+.table-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.data-table { min-width: 560px; }
+@media (max-width: 640px) { .data-table { min-width: 0; } }
+img { height: auto; }
+.container { padding-inline: var(--gutter); }
+@media (max-width: 380px) {
+  .btn, .btn-lg { width: 100%; justify-content: center; }
+  .tab-pill { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+  .service-card, .learn-card { transition: none; }
+  .service-card:hover, .learn-card:hover { transform: none; }
+}
+
+/* UX-076 multi-tab conflict notice + UX-031 print price redaction */
+.multi-tab-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#FFF4D6;color:#5C4300;border-bottom:1px solid #E3C878;font-size:.9rem}
+@media print{
+  .print-hide-prices .print-price{display:none !important}
+  .print-hide-prices::after{content:"الأسعار والميزانية مخفية من هذه النسخة / Prices and budget hidden in this copy";display:block;padding:12px;font-weight:700}
+}

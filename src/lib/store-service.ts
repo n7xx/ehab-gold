@@ -23,6 +23,7 @@ import {
   type GoldPriceSourceMeta,
 } from "./gold-rate";
 import { cleanPublicBranchAddress, isInternalTestProduct } from "./presentation";
+import { isSlotInPastCairo, splitPdpAlternatives, validatePairCustomization, type CouponStatus } from "./ux-integrity";
 
 export interface RateSnapshot {
   id: string;
@@ -105,6 +106,12 @@ export interface CatalogItemView {
   imageUrl: string;
   defaultVariantId: string;
   defaultUnitId: string | null;
+  /** Exact variant behind this card's price (UX-001/014/016). */
+  variantSku: string;
+  variantLabelAr: string;
+  variantLabelEn: string;
+  sizeValue: number | null;
+  lengthCm: number | null;
   grossMicroGrams: number;
   billableMicroGrams: number;
   priceMinor: number; // display currency minor
@@ -352,6 +359,10 @@ export interface CatalogQueryParams {
   availability?: string;
   sort?: "relevance" | "newest" | "price_asc" | "price_desc" | "weight_asc" | "weight_desc" | "workmanship_asc";
   featured?: boolean;
+  /** Exact variant dimension: only pieces offered in this size/length,
+   *  priced as that variant (UX-014 alternatives, UX-011 search). */
+  sizeValue?: number;
+  lengthCm?: number;
   isNew?: boolean;
   isBestseller?: boolean;
   limit?: number;
@@ -376,10 +387,9 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
   const where: string[] = ["p.status = 'active'", "lower(p.slug) NOT LIKE 'test-%'", "lower(p.name_en) NOT LIKE 'test %'"];
   const args: (string | number)[] = [];
 
-  if (effectiveCategory && effectiveCategory !== "all") {
-    where.push("p.category_slug = ?");
-    args.push(effectiveCategory);
-  }
+  // UX-012/087: category is applied in the loop below, after every other
+  // filter, so facet counts reflect the current search/filters instead of
+  // static catalog totals (a zero-result search must show zero counts).
   if (effectiveKarat) {
     where.push("p.karat = ?");
     args.push(effectiveKarat);
@@ -405,6 +415,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
   );
 
   const items: CatalogItemView[] = [];
+  const categoryCounts: Record<string, number> = {};
   for (const p of prods) {
     // Check free-text remaining tokens if any
     if (parsed && parsed.remainingTokens.length > 0 && !parsed.skuCandidate) {
@@ -416,7 +427,10 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     const variants = toPlainList<{
       id: string;
       sku: string;
+      label_ar: string;
+      label_en: string;
       size_value: number | null;
+      length_cm: number | null;
       color: string;
       karat: number;
       gross_micro_grams: number;
@@ -425,12 +439,20 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     }>(db.prepare("SELECT * FROM variants WHERE product_id = ? ORDER BY gross_micro_grams ASC").all(p.id));
     if (variants.length === 0) continue;
 
-    // Respect parsed ring size if provided
+    // Respect parsed ring size if provided; an explicit size/length
+    // (PDP alternatives) selects that exact variant or excludes the piece.
     let selectedVar = variants[0];
-    if (parsed?.size) {
-      const sized = variants.find((v) => v.size_value === parsed.size);
+    const wantedSize = params.sizeValue ?? parsed?.size;
+    if (wantedSize) {
+      const sized = variants.find((v) => v.size_value === wantedSize);
       if (!sized) continue;
       selectedVar = sized;
+    } else if (params.lengthCm) {
+      const lengthed = variants.find(
+        (v) => v.length_cm !== null && Math.abs(v.length_cm - params.lengthCm!) < 0.01
+      );
+      if (!lengthed) continue;
+      selectedVar = lengthed;
     }
 
     if (parsed?.weightGrams) {
@@ -502,6 +524,9 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     if (effectiveMaxPrice !== undefined && line.lineTotalMinor > effectiveMaxPrice) continue;
     if (effectiveMinPrice !== undefined && line.lineTotalMinor < effectiveMinPrice) continue;
 
+    categoryCounts[p.category_slug] = (categoryCounts[p.category_slug] ?? 0) + 1;
+    if (effectiveCategory && effectiveCategory !== "all" && p.category_slug !== effectiveCategory) continue;
+
     items.push({
       id: p.id,
       slug: p.slug,
@@ -521,6 +546,11 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
       imageUrl: selectedVar.image_url ?? p.image_url,
       defaultVariantId: selectedVar.id,
       defaultUnitId: displayUnit?.id ?? null,
+      variantSku: selectedVar.sku,
+      variantLabelAr: selectedVar.label_ar,
+      variantLabelEn: selectedVar.label_en,
+      sizeValue: selectedVar.size_value,
+      lengthCm: selectedVar.length_cm,
       grossMicroGrams: line.grossMicroGrams,
       billableMicroGrams: line.billableMicroGrams,
       priceMinor: displayPrice,
@@ -569,6 +599,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
     page,
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
+    categoryCounts,
     parsedQuery: parsed,
     rateStatus: rateFreshness(rate),
     rateSource: rate.source_name,
@@ -578,7 +609,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
   };
 }
 
-export function getProductDetail(slugOrId: string, marketCode = "eg") {
+export function getProductDetail(slugOrId: string, marketCode = "eg", preferredVariantId?: string) {
   releaseExpiredHolds();
   const db = getDb();
   const rate = getActiveRateSnapshot();
@@ -709,19 +740,45 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
       .all(prod.id)
   );
 
-  // Alternatives: same karat and similar price
-  const basePrice = variants[0]?.priceMinor ?? 0;
-  const sameKaratAlts = queryCatalog({ karat: prod.karat, availability: "in_stock", limit: 6 })
-    .items.filter((i) => i.id !== prod.id)
-    .slice(0, 4);
-  const priceAlts = queryCatalog({
+  // UX-014: alternatives do the same job first — same category, same
+  // size/length as the reference variant, at/under its price (the cap).
+  // Complements are separate. The old same-karat list mixed coins and
+  // bangles into ring alternatives; that is exactly what this replaces.
+  const refVariant =
+    variants.find((v) => v.id === preferredVariantId) ??
+    variants.find((v) => v.availabilityState === "in_stock") ??
+    variants[0];
+  const ref = {
+    productId: prod.id,
+    categorySlug: prod.category_slug,
+    sizeValue: refVariant?.sizeValue ?? null,
+    lengthCm: refVariant?.lengthCm ?? null,
+    karat: refVariant?.karat ?? prod.karat,
+    priceMinor: refVariant?.priceMinor ?? 0,
+  };
+  let sameCategoryPool = queryCatalog({
+    category: prod.category_slug,
     availability: "in_stock",
-    minPriceMinor: Math.max(0, Math.round(basePrice * 0.7)),
-    maxPriceMinor: Math.round(basePrice * 1.3),
-    limit: 6,
-  })
-    .items.filter((i) => i.id !== prod.id)
-    .slice(0, 4);
+    sizeValue: ref.sizeValue ?? undefined,
+    lengthCm: ref.sizeValue ? undefined : ref.lengthCm ?? undefined,
+    limit: 60,
+  }).items;
+  if ((ref.sizeValue || ref.lengthCm) && sameCategoryPool.every((i) => i.id === prod.id)) {
+    // No exact-dimension alternative exists: fall back to same category
+    // only, and the match label says so instead of implying same size.
+    sameCategoryPool = queryCatalog({
+      category: prod.category_slug,
+      availability: "in_stock",
+      limit: 60,
+    }).items;
+  }
+  const complementPool = queryCatalog({ availability: "in_stock", limit: 120 }).items;
+  const { alternatives, complements } = splitPdpAlternatives(
+    [...sameCategoryPool, ...complementPool.filter((i) => i.categorySlug !== prod.category_slug)],
+    ref
+  );
+  const sameKaratAlts = alternatives;
+  const priceAlts = complements;
 
   let gallery: string[] = [prod.image_url];
   try {
@@ -778,6 +835,9 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
     components,
     sameKaratAlts,
     priceAlts,
+    alternatives,
+    complements,
+    alternativesRefVariantId: refVariant?.id ?? null,
     rate: {
       id: rate.id,
       status: rateFreshness(rate),
@@ -811,6 +871,20 @@ export function getCouponByCode(code?: string | null): CouponRule | null {
   };
 }
 
+/** UX-039: explicit coupon state instead of silently ignoring a code. */
+export function getCouponStatus(code?: string | null): { status: CouponStatus; coupon: CouponRule | null } {
+  if (!code || !code.trim()) return { status: "none", coupon: null };
+  const db = getDb();
+  const r = toPlain<{ active: number; expires_at: string | null }>(
+    db.prepare("SELECT active, expires_at FROM promotions WHERE UPPER(code) = UPPER(?)").get(code.trim())
+  );
+  if (!r) return { status: "rejected", coupon: null };
+  if (r.expires_at && new Date(r.expires_at).getTime() < Date.now()) return { status: "expired", coupon: null };
+  if (!r.active) return { status: "not_eligible", coupon: null };
+  const coupon = getCouponByCode(code);
+  return coupon ? { status: "applied", coupon } : { status: "rejected", coupon: null };
+}
+
 /** Expand unit IDs including indivisible set components so double-reservation is impossible */
 function expandRequiredUnits(db: ReturnType<typeof getDb>, requestedUnitIds: string[]): string[] {
   const set = new Set<string>();
@@ -842,14 +916,31 @@ function expandRequiredUnits(db: ReturnType<typeof getDb>, requestedUnitIds: str
 
 export function createQuoteForLines(params: {
   ownerToken: string;
-  items: Array<{ productId: string; variantId: string; unitId?: string | null; quantity: number; engravingFeeMinor?: number }>;
+  items: Array<{ productId: string; variantId: string; unitId?: string | null; quantity: number; engravingFeeMinor?: number; options?: Record<string, unknown> | null }>;
   couponCode?: string | null;
   fulfillmentMethod?: "delivery" | "pickup";
   governorate?: string;
   giftWrap?: boolean;
-}): { ok: true; quoteId: string; expiresAt: string; calculation: QuoteCalculation; rateSnapshotId: string } | { ok: false; code: string; status: number; messageAr: string; messageEn: string } {
+  /** Cart preview must not mint a real quote row on every read. */
+  previewOnly?: boolean;
+  /** UX-044: same key + same owner returns the same active quote. */
+  idempotencyKey?: string | null;
+}): { ok: true; quoteId: string; expiresAt: string; calculation: QuoteCalculation; rateSnapshotId: string; couponStatus: CouponStatus; idempotentReplay?: boolean } | { ok: false; code: string; status: number; messageAr: string; messageEn: string } {
   const db = getDb();
   const rate = getActiveRateSnapshot();
+  if (params.idempotencyKey && !params.previewOnly) {
+    const prior = toPlain<{ response_json: string }>(
+      db.prepare("SELECT response_json FROM idempotency_keys WHERE key = ? AND scope = ?").get(params.idempotencyKey, `quote:${params.ownerToken}`)
+    );
+    if (prior) {
+      try {
+        const saved = JSON.parse(prior.response_json) as { quoteId: string; expiresAt: string; calculation: QuoteCalculation; rateSnapshotId: string; couponStatus: CouponStatus };
+        if (new Date(saved.expiresAt).getTime() > Date.now()) {
+          return { ok: true, ...saved, idempotentReplay: true };
+        }
+      } catch { /* fall through and issue a fresh quote */ }
+    }
+  }
   if (!params.items || params.items.length === 0) {
     return {
       ok: false, code: "EMPTY_QUOTE", status: 422,
@@ -886,13 +977,17 @@ export function createQuoteForLines(params: {
   if (params.fulfillmentMethod === "delivery") {
     const covered = getSetting<string[]>("covered_governorates", ["الإسكندرية", "القاهرة", "الجيزة", "Alexandria", "Cairo", "Giza"]);
     const gov = (params.governorate ?? "").trim();
-    if (gov && !covered.some((c) => normalizeArabicText(c) === normalizeArabicText(gov))) {
+    if (!gov || !covered.some((c) => normalizeArabicText(c) === normalizeArabicText(gov))) {
       return {
         ok: false,
         code: "DELIVERY_UNAVAILABLE",
         status: 422,
-        messageAr: `الشحن المؤمّن غير متاح حاليًا لمحافظة «${gov}». اختر الاستلام من فرع السيوف.`,
-        messageEn: `Insured shipping is not currently available for "${gov}". Choose El-Seyouf branch pickup.`,
+        messageAr: gov
+          ? `التوصيل غير متاح للمحافظة دي «${gov}». اختر الاستلام من فرع السيوف أو منطقة مغطاة.`
+          : "اختر محافظة مغطاة للتوصيل، أو اختر الاستلام من فرع السيوف.",
+        messageEn: gov
+          ? `Delivery is unavailable in "${gov}". Choose El-Seyouf pickup or a covered area.`
+          : "Choose a covered governorate for delivery, or choose El-Seyouf pickup.",
       };
     }
     deliveryMinor = getSetting<number>("delivery_flat_egp_minor", 15000);
@@ -922,17 +1017,51 @@ export function createQuoteForLines(params: {
     if (!prod.is_standard_qty && item.quantity !== 1) {
       return { ok: false, code: "STOCK_CONFLICT", status: 409, messageAr: "القطعة الفريدة متاحة بعدد واحد فقط.", messageEn: "A unique piece is available in quantity one only." };
     }
+    type UnitRow = { id: string; product_id: string; variant_id: string; quantity: number; gross_micro_grams: number; non_gold_micro_grams: number; status: string; branch_id: string };
     const unit = item.unitId
-      ? toPlain<{ id: string; product_id: string; variant_id: string; quantity: number; gross_micro_grams: number; non_gold_micro_grams: number }>(
-          db.prepare("SELECT * FROM inventory_units WHERE id = ?").get(item.unitId)
-        )
-      : toPlain<{ id: string; product_id: string; variant_id: string; quantity: number; gross_micro_grams: number; non_gold_micro_grams: number }>(
+      ? toPlain<UnitRow>(db.prepare("SELECT * FROM inventory_units WHERE id = ?").get(item.unitId))
+      : toPlain<UnitRow>(
           db
-            .prepare("SELECT * FROM inventory_units WHERE variant_id = ? AND status IN ('available','made_to_order') LIMIT 1")
+            .prepare(
+              `SELECT u.* FROM inventory_units u JOIN branches b ON b.id = u.branch_id
+               WHERE u.variant_id = ? AND ((u.status = 'available' AND u.quantity > 0 AND b.is_public = 1) OR u.status = 'made_to_order')
+               ORDER BY CASE WHEN u.status = 'available' THEN 0 ELSE 1 END LIMIT 1`
+            )
             .get(variant.id)
         );
     if (item.unitId && (!unit || unit.product_id !== prod.id || unit.variant_id !== variant.id)) {
       return { ok: false, code: "PRODUCT_NOT_FOUND", status: 404, messageAr: "إحدى القطع غير متوفرة في الكتالوج.", messageEn: "One of the selected items could not be found." };
+    }
+    // UX-002/045: transfer / sold / held units can never be quoted, even
+    // when a stale client sends their unitId directly.
+    const unitBranch = unit
+      ? toPlain<{ is_public: number }>(db.prepare("SELECT is_public FROM branches WHERE id = ?").get(unit.branch_id))
+      : null;
+    const unitPurchasable = Boolean(unit) && (
+      unit!.status === "made_to_order" ||
+      (unit!.status === "available" && unit!.quantity > 0 && unitBranch?.is_public === 1)
+    );
+    if (!unitPurchasable) {
+      const transfer = unit?.status === "in_transfer" || (unit?.status === "available" && unitBranch?.is_public !== 1);
+      return {
+        ok: false,
+        code: transfer ? "TRANSFER_REQUIRED" : "STOCK_CONFLICT",
+        status: 409,
+        messageAr: transfer
+          ? "القطعة دي محتاجة تأكيد نقلها لفرع السيوف قبل الشراء."
+          : "القطعة دي غير متاحة للشراء حاليًا. لم يتم استبدالها بقطعة تانية.",
+        messageEn: transfer
+          ? "This piece requires confirmed transfer to El-Seyouf before purchase."
+          : "This piece is not available for purchase right now. It was not substituted.",
+      };
+    }
+    // UX-003/004: pair customization is validated again at quote time so
+    // a legacy or hand-crafted cart line cannot reach review incomplete.
+    if (prod.is_pair_bands) {
+      const pair = validatePairCustomization(item.options);
+      if (!pair.ok) {
+        return { ok: false, code: "CUSTOMIZATION_INCOMPLETE", status: 422, messageAr: pair.messageAr, messageEn: pair.messageEn };
+      }
     }
     if (prod.is_standard_qty && unit && unit.quantity < item.quantity) {
       return { ok: false, code: "STOCK_CONFLICT", status: 409, messageAr: "الكمية المطلوبة أكبر من المخزون المتاح.", messageEn: "Requested quantity exceeds available stock." };
@@ -981,7 +1110,7 @@ export function createQuoteForLines(params: {
     }
   }
 
-  const coupon = getCouponByCode(params.couponCode);
+  const { status: couponStatus, coupon } = getCouponStatus(params.couponCode);
   const calculation = calculateQuote({
     currency: "EGP",
     lines: pricingLines,
@@ -1004,15 +1133,27 @@ export function createQuoteForLines(params: {
   }
 
   const ttlSec = getSetting<number>("quote_ttl_seconds", 300);
-  const quoteId = newId("qt");
+  const quoteId = params.previewOnly ? "preview" : newId("qt");
   const expiresAt = new Date(Date.now() + ttlSec * 1000).toISOString();
 
-  db.prepare(
-    `INSERT INTO quotes (id, owner_token, market_code, currency, rate_snapshot_id, payload_json, payable_minor, status, expires_at, created_at)
-     VALUES (?, ?, 'eg', 'EGP', ?, ?, ?, 'active', ?, ?)`
-  ).run(quoteId, params.ownerToken, rate.id, JSON.stringify(calculation), calculation.payableMinor, expiresAt, nowIso());
+  if (!params.previewOnly) {
+    db.prepare(
+      `INSERT INTO quotes (id, owner_token, market_code, currency, rate_snapshot_id, payload_json, payable_minor, status, expires_at, created_at)
+       VALUES (?, ?, 'eg', 'EGP', ?, ?, ?, 'active', ?, ?)`
+    ).run(quoteId, params.ownerToken, rate.id, JSON.stringify(calculation), calculation.payableMinor, expiresAt, nowIso());
+    if (params.idempotencyKey) {
+      db.prepare(
+        "INSERT OR REPLACE INTO idempotency_keys (key, scope, response_status, response_json, created_at) VALUES (?, ?, 200, ?, ?)"
+      ).run(
+        params.idempotencyKey,
+        `quote:${params.ownerToken}`,
+        JSON.stringify({ quoteId, expiresAt, calculation, rateSnapshotId: rate.id, couponStatus }),
+        nowIso()
+      );
+    }
+  }
 
-  return { ok: true, quoteId, expiresAt, calculation, rateSnapshotId: rate.id };
+  return { ok: true, quoteId, expiresAt, calculation, rateSnapshotId: rate.id, couponStatus };
 }
 
 /**
@@ -1437,6 +1578,7 @@ export function getShareView(token: string) {
 
     const rawItems = JSON.parse(bs.items_json) as Array<{
       productId: string;
+      variantId?: string;
       slug: string;
       nameAr: string;
       nameEn: string;
@@ -1459,7 +1601,14 @@ export function getShareView(token: string) {
       };
       if (hidePrices) return base;
       const det = getProductDetail(it.productId);
-      return { ...base, priceMinor: det?.variants[0]?.priceMinor ?? null };
+      // Price the exact saved variant, never variants[0] by default.
+      const exact = det?.variants.find((v) => v.id === it.variantId);
+      return {
+        ...base,
+        priceMinor: exact?.priceMinor ?? null,
+        variantLabelAr: exact?.labelAr ?? null,
+        variantLabelEn: exact?.labelEn ?? null,
+      };
     });
 
     return {
@@ -1489,7 +1638,7 @@ export function getBranchSlots(branchId: string, dateStr: string) {
   const counts = toPlainList<{ slot_time: string; c: number }>(
     db
       .prepare(
-        `SELECT slot_time, COUNT(*) as c FROM bookings
+        `SELECT slot_time, COALESCE(SUM(attendees),0) as c FROM bookings
          WHERE branch_id = ? AND slot_date = ? AND status IN ('confirmed','requested','checked_in')
          GROUP BY slot_time`
       )
@@ -1497,12 +1646,20 @@ export function getBranchSlots(branchId: string, dateStr: string) {
   );
   const countMap = new Map(counts.map((x) => [x.slot_time, x.c]));
 
-  const slots: Array<{ time: string; remaining: number; available: boolean }> = [];
+  const slots: Array<{ time: string; remaining: number; capacity: number; available: boolean; reason?: "past" | "full" }> = [];
   for (let h = branch.open_hour; h < branch.close_hour; h++) {
     const time = `${String(h).padStart(2, "0")}:00`;
     const booked = countMap.get(time) ?? 0;
     const remaining = Math.max(0, branch.slot_capacity - booked);
-    slots.push({ time, remaining, available: remaining > 0 });
+    // UX-023: server Cairo clock decides; past slots are never offered.
+    const past = isSlotInPastCairo(dateStr, time);
+    slots.push({
+      time,
+      remaining,
+      capacity: branch.slot_capacity,
+      available: !past && remaining > 0,
+      ...(past ? { reason: "past" as const } : remaining <= 0 ? { reason: "full" as const } : {}),
+    });
   }
   return slots;
 }
@@ -1524,11 +1681,22 @@ export function createBookingAtomic(params: {
   // EG-009: a piece try-on or deposit hold without an identified piece is
   // an ambiguous booking. Validate context server-side, not only in UI.
   const needsPiece = params.serviceType === "piece_tryon" || params.serviceType === "deposit_hold";
-  if (needsPiece && (!params.items || params.items.length === 0 || !params.items[0].productId)) {
+  if (!Number.isInteger(params.attendees) || params.attendees < 1 || params.attendees > 8) {
+    return {
+      ok: false as const, code: "BOOKING_ATTENDEES_INVALID",
+      messageAr: "عدد الحضور لازم يكون من 1 إلى 8.",
+      messageEn: "Attendees must be between 1 and 8.",
+    };
+  }
+  if (needsPiece && (!params.items || params.items.length === 0 || !params.items[0].productId || !params.items[0].variantId)) {
     return {
       ok: false as const, code: "BOOKING_ITEM_REQUIRED",
-      messageAr: "اختر القطعة أولًا حتى نجهزها لك في الموعد، أو اختر زيارة عامة.",
-      messageEn: "Choose the piece first so we can prepare it, or pick a general visit.",
+      messageAr: params.serviceType === "deposit_hold"
+        ? "حجز قطعة بعربون محتاج تحديد القطعة والمقاس واللون الأول، أو اختر زيارة عامة."
+        : "تجربة قطعة محددة محتاجة تحديد القطعة والمقاس واللون الأول، أو اختر زيارة عامة.",
+      messageEn: params.serviceType === "deposit_hold"
+        ? "A deposit hold requires the exact piece, size and color first, or pick a general visit."
+        : "A piece try-on requires the exact piece, size and color first, or pick a general visit.",
     };
   }
   if (params.items && params.items.length > 0) {
@@ -1570,9 +1738,12 @@ export function createBookingAtomic(params: {
     if (!branch) {
       return { ok: false as const, code: "BRANCH_NOT_FOUND", messageAr: "الفرع غير موجود.", messageEn: "Branch not found." };
     }
-    const slotAt = new Date(`${params.slotDate}T${params.slotTime}:00+02:00`);
-    if (Number.isNaN(slotAt.getTime()) || slotAt.getTime() <= Date.now()) {
-      return { ok: false as const, code: "SLOT_IN_PAST", messageAr: "اختر موعدًا قادمًا.", messageEn: "Choose a future appointment time." };
+    if (isSlotInPastCairo(params.slotDate, params.slotTime)) {
+      return {
+        ok: false as const, code: "SLOT_IN_PAST",
+        messageAr: "الموعد ده عدى أو قرب جدًا بتوقيت القاهرة. اختر موعدًا قادمًا.",
+        messageEn: "That time has passed or is too soon (Cairo time). Choose a future appointment.",
+      };
     }
     const existing = (
       tx
@@ -1635,6 +1806,9 @@ export function rescheduleBookingAtomic(params: {
     );
     if (!b || ["cancelled", "completed"].includes(b.status)) {
       return { ok: false as const, code: "BOOKING_NOT_EDITABLE" };
+    }
+    if (isSlotInPastCairo(params.newDate, params.newTime)) {
+      return { ok: false as const, code: "SLOT_IN_PAST" };
     }
     const branch = toPlain<{ slot_capacity: number }>(
       tx.prepare("SELECT slot_capacity FROM branches WHERE id = ?").get(b.branch_id)

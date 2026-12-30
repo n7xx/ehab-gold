@@ -162,7 +162,12 @@ export default async function HomePage({
             {jewelryCats.map((cat) => (
               <Link href={`${base}/${cat.group_type === "bullion" ? "bullion" : "jewelry"}/${cat.slug}`} key={cat.slug} className="category-card">
                 <div className="category-card-media">
-                  <ProductImage src={cat.image_url} alt={isAr ? cat.name_ar : cat.name_en}  width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
+                  <ProductImage src={cat.image_url}
+                    alt={isAr ? `صورة توضيحية لفئة ${cat.name_ar}` : `Illustrative photo for ${cat.name_en}`}
+                    width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
+                  <span className="badge badge-illustrative product-illustrative">
+                    {isAr ? "صورة توضيحية" : "Illustrative photo"}
+                  </span>
                 </div>
                 <div className="category-card-title">
                   <span>{isAr ? cat.name_ar : cat.name_en}</span>
@@ -200,7 +205,7 @@ export default async function HomePage({
           <div>
             <Image
               src="/images/cat-sets.jpg"
-              alt={isAr ? "طقم شبكة كامل" : "Complete bridal gold set"}
+              alt={isAr ? "صورة توضيحية لطقم شبكة كامل" : "Illustrative photo of a complete bridal gold set"}
               className="editorial-split-img tall"
               style={{ maxHeight: 540 }}
              width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
@@ -401,20 +406,49 @@ export default async function HomePage({
               </h2>
             </div>
           </div>
-          <div className="rate-cards-grid">
-            {[
-              { href: "/gifts/finder", tAr: "مساعد اختيار الهدية", tEn: "Gift Finder", dAr: "اقتراحات تناسب المناسبة والميزانية حتى لو لا تعرف المقاس.", dEn: "Curated ideas without needing exact sizing." },
-              { href: "/engraving", tAr: "النقش بالليزر ومعاينته", tEn: "Engraving Preview", dAr: "جرب النص العربي أو الإنجليزي على المساحة الفعلية للدبلة.", dEn: "Preview Arabic/English text before ordering." },
-              { href: "/exchange", tAr: "استبدال الذهب القديم", tEn: "Gold Exchange", dAr: "حساب نطاق أولي ثم حجز فحص مستقل بفاتورة منفصلة.", dEn: "Indicative estimate plus formal branch appraisal." },
-              { href: "/repairs", tAr: "الصيانة وتعديل المقاس", tEn: "Repairs & Resizing", dAr: "رقم متابعة وتوثيق الوزن قبل وبعد الخدمة.", dEn: "Tracked weight-verified workshop care." },
-            ].map((s) => (
-              <Link href={`${base}${s.href}`} key={s.href} className="service-card">
-                <span className="service-card-title">{isAr ? s.tAr : s.tEn}</span>
-                <p className="service-card-desc">{isAr ? s.dAr : s.dEn}</p>
-                <span className="btn-link text-sm">{isAr ? "افتح الخدمة ←" : "Open service →"}</span>
-              </Link>
-            ))}
-          </div>
+          {[
+            {
+              gAr: "شبكة وهدية", gEn: "Bridal & gifts",
+              items: [
+                { href: "/bridal/builder", tAr: "كوّني شبكتك", tEn: "Bridal Builder", dAr: "تشكيلات ضمن ميزانيتك مع مشاركة عائلية بإخفاء السعر.", dEn: "Suites within budget, shareable with prices hidden." },
+                { href: "/gifts/finder", tAr: "مساعد اختيار الهدية", tEn: "Gift Finder", dAr: "اقتراحات تناسب المناسبة والميزانية، مع توضيح إن كان المقاس مطلوبًا.", dEn: "Ideas by occasion and budget, with honest sizing needs." },
+                { href: "/engraving", tAr: "النقش بالليزر ومعاينته", tEn: "Engraving Preview", dAr: "جرب النص العربي أو الإنجليزي على المساحة الفعلية للدبلة.", dEn: "Preview Arabic/English text before ordering." },
+              ],
+            },
+            {
+              gAr: "سبائك وأسعار وتقييم", gEn: "Bullion, prices & valuation",
+              items: [
+                { href: "/bullion/bars", tAr: "السبائك والجنيهات", tEn: "Bars & Coins", dAr: "مقارنة تكلفة الجرام الشاملة قبل الشراء.", dEn: "Compare all-in per-gram cost before buying." },
+                { href: "/prices", tAr: "أسعار الذهب اليوم", tEn: "Gold Prices", dAr: "سعر البيع والشراء ووقت آخر تحديث.", dEn: "Sell and buy rates with update time." },
+                { href: "/exchange", tAr: "استبدال وتقييم الذهب القديم", tEn: "Gold Exchange & Valuation", dAr: "حساب نطاق أولي ثم فحص مستقل بالفرع.", dEn: "Indicative estimate plus formal branch appraisal." },
+              ],
+            },
+            {
+              gAr: "زيارة ودعم", gEn: "Visit & support",
+              items: [
+                { href: "/book", tAr: "احجز زيارة بالسيوف", tEn: "Book a Visit", dAr: "تجربة قطعة أو جلسة شبكة أو قياس مقاس.", dEn: "Try a piece, a bridal session, or sizing." },
+                { href: "/size-guide", tAr: "دليل المقاسات", tEn: "Size Guide", dAr: "قياس الخاتم والدبلة والغويشة والسلسلة قبل الطلب.", dEn: "Measure rings, bands, bangles and chains first." },
+                { href: "/repairs", tAr: "الصيانة وتعديل المقاس", tEn: "Repairs & Resizing", dAr: "رقم متابعة وتوثيق الوزن قبل وبعد الخدمة.", dEn: "Tracked weight-verified workshop care." },
+                { href: "/certificates/verify", tAr: "التحقق من شهادة قطعة", tEn: "Verify Certificate", dAr: "طابق رمز الشهادة مع القطعة والعيار والوزن.", dEn: "Match a certificate code to piece, karat and weight." },
+              ],
+            },
+          ].map((group) => (
+            <div key={group.gEn} className="mb-6">
+              <h3 className="text-base font-semibold mb-3">{isAr ? group.gAr : group.gEn}</h3>
+              <div className="rate-cards-grid">
+                {group.items.map((s) => (
+                  <Link href={`${base}${s.href}`} key={s.href} className="service-card"
+                    aria-label={isAr ? `افتح خدمة: ${s.tAr}` : `Open service: ${s.tEn}`}>
+                    <span className="service-card-title">{isAr ? s.tAr : s.tEn}</span>
+                    <p className="service-card-desc">{isAr ? s.dAr : s.dEn}</p>
+                    <span className="btn-link text-sm" aria-hidden="true">
+                      {isAr ? `افتح ${s.tAr} ←` : `Open ${s.tEn} →`}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -433,7 +467,7 @@ export default async function HomePage({
               <span className={`badge ${branchOpen ? "badge-emerald" : "badge-amber"}`}>
                 {branchOpen ? (isAr ? "مفتوح الآن • 11 ص – 10 م" : "Open Now • 11 AM – 10 PM") : (isAr ? "مغلق حاليًا • يفتح 11 ص" : "Closed • Opens 11 AM")}
               </span>
-              <span className="text-xs text-muted">{isAr ? "بتوقيت القاهرة" : "Cairo time"}</span>
+              <span className="text-xs text-muted">{isAr ? "بتوقيت القاهرة، والعطلات قد تختلف فأكد قبل الزيارة" : "Cairo time; holidays may differ, confirm before visiting"}</span>
             </div>
             <div className="flex gap-3 flex-wrap">
               <Link href={`${base}/book`} className="btn btn-dark btn-lg">

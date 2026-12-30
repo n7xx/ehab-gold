@@ -10,6 +10,7 @@ import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 
 const CreateOrderSchema = z.object({
   quoteId: z.string().optional(),
+  idempotencyKey: z.string().min(6).max(120).optional(),
   items: z
     .array(
       z.object({
@@ -17,6 +18,7 @@ const CreateOrderSchema = z.object({
         variantId: z.string(),
         unitId: z.string().nullable().optional(),
         quantity: z.number().int().min(1).max(50).default(1),
+        options: z.record(z.string(), z.unknown()).nullable().optional(),
       })
     )
     .optional(),
@@ -72,6 +74,15 @@ async function POST_handler(req: NextRequest) {
   }
   const user = await getSessionUser();
   const db = getDb();
+
+  if (parsed.data.idempotencyKey) {
+    const prior = toPlain<{ response_json: string }>(
+      db.prepare("SELECT response_json FROM idempotency_keys WHERE key = ? AND scope = ?").get(parsed.data.idempotencyKey, `order:${owner}`)
+    );
+    if (prior) {
+      try { return NextResponse.json(JSON.parse(prior.response_json), { status: 201 }); } catch { /* continue */ }
+    }
+  }
 
   let quoteCalc: QuoteCalculation;
   let quoteId: string;
@@ -205,17 +216,20 @@ async function POST_handler(req: NextRequest) {
     }
   });
 
-  const res = NextResponse.json(
-    {
-      ok: true,
-      orderId,
-      orderNumber,
-      totalMinor: quoteCalc.payableMinor,
-      remainingDueMinor: quoteCalc.remainingDueMinor,
-      currency: "EGP",
-    },
-    { status: 201 }
-  );
+  const responseBody = {
+    ok: true,
+    orderId,
+    orderNumber,
+    totalMinor: quoteCalc.payableMinor,
+    remainingDueMinor: quoteCalc.remainingDueMinor,
+    currency: "EGP",
+  };
+  if (parsed.data.idempotencyKey) {
+    db.prepare(
+      "INSERT OR REPLACE INTO idempotency_keys (key, scope, response_status, response_json, created_at) VALUES (?, ?, 201, ?, ?)"
+    ).run(parsed.data.idempotencyKey, `order:${owner}`, JSON.stringify(responseBody), nowIso());
+  }
+  const res = NextResponse.json(responseBody, { status: 201 });
   if (setCookie) {
     res.cookies.set(OWNER_COOKIE, owner, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
   }

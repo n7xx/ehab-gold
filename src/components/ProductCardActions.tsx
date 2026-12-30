@@ -9,17 +9,17 @@ const QuickView = dynamic(() => import("./QuickView").then((m) => m.QuickView), 
 
 export function ProductCardFloatActions({ item, locale }: { item: CatalogItemView; locale: Locale }) {
   const isAr = locale === "ar";
-  const { isInWishlist, toggleWishlist, compareIds, toggleCompare } = useStore();
-  const saved = isInWishlist(item.id);
-  const compared = compareIds.includes(item.id);
+  const { isInWishlist, toggleWishlist, isCompared, toggleCompare } = useStore();
+  const saved = isInWishlist(item.id, item.defaultVariantId);
+  const compared = isCompared(item.id, item.defaultVariantId);
   return (
     <div className="product-float-actions">
       <button type="button" className={`float-icon-btn ${saved ? "active" : ""}`} aria-label={isAr ? `حفظ ${item.nameAr} في المفضلة` : `Save ${item.nameEn} to wishlist`} aria-pressed={saved}
-        onClick={(e) => { e.preventDefault(); toggleWishlist({ productId: item.id, slug: item.slug, nameAr: item.nameAr, nameEn: item.nameEn, imageUrl: item.imageUrl, karat: item.karat, priceMinor: item.priceMinor }, isAr ? "المفضلة" : "Wishlist"); }}>
+        onClick={(e) => { e.preventDefault(); toggleWishlist({ productId: item.id, slug: item.slug, nameAr: item.nameAr, nameEn: item.nameEn, imageUrl: item.imageUrl, karat: item.karat, priceMinor: item.priceMinor, variantId: item.defaultVariantId, variantLabelAr: item.variantLabelAr, variantLabelEn: item.variantLabelEn, availabilityState: item.availabilityState }, isAr ? "المفضلة" : "Wishlist"); }}>
         <Heart size={15} fill={saved ? "currentColor" : "none"} />
       </button>
-      <button type="button" className={`float-icon-btn ${compared ? "active" : ""}`} aria-label={isAr ? `مقارنة ${item.nameAr}` : `Compare ${item.nameEn}`} aria-pressed={compared}
-        onClick={(e) => { e.preventDefault(); toggleCompare(item.id, isAr ? item.nameAr : item.nameEn); }}>
+      <button type="button" className={`float-icon-btn ${compared ? "active" : ""}`} aria-label={isAr ? `مقارنة ${item.nameAr} — ${item.variantLabelAr}` : `Compare ${item.nameEn} — ${item.variantLabelEn}`} aria-pressed={compared}
+        onClick={(e) => { e.preventDefault(); toggleCompare(item.id, isAr ? item.nameAr : item.nameEn, { variantId: item.defaultVariantId, variantLabelAr: item.variantLabelAr, variantLabelEn: item.variantLabelEn }); }}>
         <Scale size={15} />
       </button>
     </div>

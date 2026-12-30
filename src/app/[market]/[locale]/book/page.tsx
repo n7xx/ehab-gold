@@ -7,11 +7,11 @@ import { Calendar, CheckCircle2, Clock, Download, AlertTriangle } from "lucide-r
 import { formatMoney, getCairoDateString, type Locale, type MarketCode } from "@/lib/format";
 
 const SERVICES = [
-  { key: "general_visit", ar: "زيارة عامة للفرع", en: "General Showroom Visit", noteAr: "تضمن وقتًا مع موظف فقط — لا تحجز قطعة ولا تثبت سعرًا.", deposit: 0 },
-  { key: "piece_tryon", ar: "تجربة قطعة محددة", en: "Single Piece Try-On", noteAr: "تخصيص وقت وتجهيز القطعة المتاحة في السيوف عند تأكيدها.", deposit: 0 },
-  { key: "bridal_tryon", ar: "جلسة تجربة شبكة (60 دقيقة)", en: "Bridal Suite Try-On (60 min)", noteAr: "جلسة أطول مع مستشار الشبكة لتجربة التشكيلة.", deposit: 0 },
-  { key: "deposit_hold", ar: "حجز قطعة بعربون", en: "Deposit Hold", noteAr: "عربون 2,000 ج.م يُطبق مرة واحدة على الفاتورة في نسخة العرض.", deposit: 200000 },
-  { key: "sizing_service", ar: "قياس / صيانة / استبدال", en: "Sizing / Repair / Exchange", noteAr: "تقييم وفحص فعلي بالميزان قبل تحديد أي تكلفة.", deposit: 0 },
+  { key: "general_visit", ar: "زيارة عامة للفرع", en: "General Showroom Visit", noteAr: "تضمن وقتًا مع موظف فقط — لا تحجز قطعة ولا تثبت سعرًا.", noteEn: "Reserves staff time only. It does not hold a piece or lock a price.", deposit: 0 },
+  { key: "piece_tryon", ar: "تجربة قطعة محددة", en: "Single Piece Try-On", noteAr: "تخصيص وقت وتجهيز القطعة المتاحة في السيوف عند تأكيدها.", noteEn: "Reserves time and prepares the available piece at El-Seyouf once confirmed.", deposit: 0 },
+  { key: "bridal_tryon", ar: "جلسة تجربة شبكة (60 دقيقة)", en: "Bridal Suite Try-On (60 min)", noteAr: "جلسة أطول مع مستشار الشبكة لتجربة التشكيلة.", noteEn: "A longer session with a bridal consultant to try the suite.", deposit: 0 },
+  { key: "deposit_hold", ar: "حجز قطعة بعربون", en: "Deposit Hold", noteAr: "عربون 2,000 ج.م يُطبق مرة واحدة على الفاتورة في نسخة العرض.", noteEn: "A 2,000 EGP deposit applied once to the invoice in this demo. The piece is not finally held before the deposit is paid and confirmed by the branch.", deposit: 200000 },
+  { key: "sizing_service", ar: "قياس / صيانة / استبدال", en: "Sizing / Repair / Exchange", noteAr: "تقييم وفحص فعلي بالميزان قبل تحديد أي تكلفة.", noteEn: "Physical inspection and weighing before any cost is set.", deposit: 0 },
 ] as const;
 
 export default function BookPage({ params }: { params: Promise<{ market: string; locale: string }> }) {
@@ -19,12 +19,16 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
   const [locale, setLocale] = useState<Locale>("ar");
   const sp = useSearchParams();
 
-  const [serviceType, setServiceType] = useState<string>(sp.get("service") || "bridal_tryon");
+  const requestedService = sp.get("service");
+  const [serviceType, setServiceType] = useState<string>(
+    SERVICES.some((svc) => svc.key === requestedService) ? requestedService! : requestedService ? "general_visit" : "bridal_tryon"
+  );
   const [slotDate, setSlotDate] = useState("");
   useEffect(() => {
     Promise.resolve().then(() => setSlotDate(getCairoDateString(new Date(Date.now() + 86400000))));
   }, []);
-  const [slots, setSlots] = useState<Array<{ time: string; remaining: number; available: boolean }>>([]);
+  const [slots, setSlots] = useState<Array<{ time: string; remaining: number; capacity?: number; available: boolean; reason?: string }>>([]);
+  const [nextAvailableDate, setNextAvailableDate] = useState<string | null>(null);
   const [slotTime, setSlotTime] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("+2010");
@@ -49,7 +53,8 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
       .then((d) => {
         if (cancelled) return;
         if (!d?.product) { setContextError(true); return; }
-        const v = d.variants?.find((x: { id: string }) => x.id === contextVariantId) ?? d.variants?.[0];
+        const v = contextVariantId ? d.variants?.find((x: { id: string }) => x.id === contextVariantId) : undefined;
+        if (!v) { setContextError(true); return; }
         setContextPiece({
           nameAr: d.product.nameAr,
           nameEn: d.product.nameEn,
@@ -74,6 +79,7 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
       .then((r) => r.json())
       .then((d) => {
         setSlots(d.slots ?? []);
+        setNextAvailableDate(d.nextAvailableDate ?? null);
         const firstAvail = (d.slots ?? []).find((s: { available: boolean }) => s.available);
         setSlotTime(firstAvail?.time ?? "");
       })
@@ -84,18 +90,28 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
   const base = `/${mCode}/${locale}`;
   const selectedSvc = SERVICES.find((s) => s.key === serviceType) ?? SERVICES[0];
   const needsPiece = serviceType === "piece_tryon" || serviceType === "deposit_hold";
-  const pieceMissing = needsPiece && !contextProductId;
+  const pieceMissing = needsPiece && (!contextProductId || !contextVariantId || contextError);
+  const selectedSlot = slots.find((slot) => slot.time === slotTime);
+  const durationMin = serviceType === "bridal_tryon" ? 60 : 30;
   const fieldErrors = {
     name: contactName.trim().length < 2 ? (isAr ? "اكتب الاسم الكامل" : "Enter your full name") : "",
     phone: contactPhone.replace(/[^\d+]/g, "").length < 10 ? (isAr ? "اكتب رقم هاتف صحيح بكود الدولة" : "Enter a valid phone with country code") : "",
     slot: !slotTime ? (isAr ? "اختر وقتًا متاحًا" : "Choose an available time") : "",
+    attendees: !Number.isInteger(attendees) || attendees < 1 || attendees > 8
+      ? (isAr ? "عدد الحضور لازم يكون من 1 إلى 8" : "Attendees must be between 1 and 8")
+      : selectedSlot && attendees > selectedSlot.remaining
+        ? (isAr ? `الموعد ده فاضل فيه ${selectedSlot.remaining} مكان فقط` : `Only ${selectedSlot.remaining} places remain at this time`)
+        : "",
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTouched({ name: true, phone: true, slot: true });
+    if (busy) return;
+    setTouched({ name: true, phone: true, slot: true, attendees: true });
     if (pieceMissing) {
-      setErr(isAr ? "اختر القطعة أولًا من صفحة المنتج، أو غيّر نوع الخدمة إلى زيارة عامة." : "Choose the piece from its product page first, or switch to a general visit.");
+      setErr(serviceType === "deposit_hold"
+        ? (isAr ? "حجز قطعة بعربون محتاج تحديد القطعة والمقاس واللون الأول من صفحة المنتج، أو غيّر الخدمة إلى زيارة عامة." : "A deposit hold requires the exact piece, size and color from its product page first, or switch to a general visit.")
+        : (isAr ? "تجربة قطعة محددة محتاجة تحديد القطعة والمقاس واللون الأول من صفحة المنتج، أو غيّر الخدمة إلى زيارة عامة." : "A piece try-on requires the exact piece, size and color from its product page first, or switch to a general visit."));
       return;
     }
     if (Object.values(fieldErrors).some(Boolean)) {
@@ -184,11 +200,15 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           <div className="panel-ivory book-summary">
             <div className="book-summary-row"><span>{isAr ? "نوع الخدمة" : "Service"}</span><strong>{isAr ? selectedSvc.ar : selectedSvc.en}</strong></div>
             <div className="book-summary-row"><span>{isAr ? "التاريخ والوقت (القاهرة)" : "Date & Time (Cairo)"}</span><bdi className="tabular font-bold">{created.slotDate} • {created.slotTime}</bdi></div>
+            {contextPiece && needsPiece && (
+              <div className="book-summary-row"><span>{isAr ? "القطعة" : "Piece"}</span><strong>{isAr ? contextPiece.nameAr : contextPiece.nameEn} • {isAr ? contextPiece.variantLabelAr : contextPiece.variantLabelEn}</strong></div>
+            )}
+            <div className="book-summary-row"><span>{isAr ? "مدة الموعد" : "Duration"}</span><strong>{durationMin} {isAr ? "دقيقة" : "minutes"}</strong></div>
             <div className="book-summary-row"><span>{isAr ? "حالة العربون" : "Deposit Status"}</span><span className={`badge ${created.depositStatus === "unpaid" ? "badge-amber" : "badge-emerald"}`}>{created.depositStatus === "unpaid" ? (isAr ? "غير مدفوع بعد" : "Unpaid") : created.depositStatus === "not_required" ? (isAr ? "لا عربون مطلوب" : "Not required") : created.depositStatus}</span></div>
           </div>
 
           <div className="callout callout-warning text-xs mb-4">
-            {selectedSvc.noteAr}
+            {isAr ? selectedSvc.noteAr : selectedSvc.noteEn}
             {created.depositStatus === "unpaid" && (
               <span>{isAr ? " القطعة غير محجوزة نهائيًا قبل دفع العربون وتأكيده من الفرع." : " The piece is not finally held before the deposit is paid and confirmed by the branch."}</span>
             )}
@@ -232,7 +252,7 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
                 onClick={() => setServiceType(svc.key)}
               >
                 <span className="book-service-title">{isAr ? svc.ar : svc.en}</span>
-                <span className="book-service-note">{svc.noteAr}</span>
+                <span className="book-service-note">{isAr ? svc.noteAr : svc.noteEn}</span>
                 {svc.deposit > 0 && (
                   <span className="badge badge-gold book-service-deposit tabular price-nowrap">{formatMoney(svc.deposit, locale)}</span>
                 )}
@@ -249,7 +269,7 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
               {isAr ? "2. اختر اليوم" : "2. Pick Date"}
             </label>
             <input id="book-date" type="date" className="input" value={slotDate} min={getCairoDateString()} onChange={(e) => setSlotDate(e.target.value)} />
-            <span className="field-hint">{isAr ? "توقيت فرع السيوف (Africa/Cairo)" : "Africa/Cairo Timezone"}</span>
+            <span className="field-hint">{isAr ? "كل المواعيد بتوقيت القاهرة" : "All times are Cairo time"}</span>
           </div>
 
           <div className="field">
@@ -268,10 +288,20 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
                   onClick={() => setSlotTime(s.time)}
                 >
                   <span className="book-slot-time">{s.time}</span>
-                  <span className="book-slot-left">{isAr ? `${s.remaining} متاح` : `${s.remaining} left`}</span>
+                  <span className="book-slot-left">{s.reason === "past" ? (isAr ? "عدى" : "Passed") : isAr ? `${s.remaining} من ${s.capacity ?? s.remaining} مكان` : `${s.remaining} of ${s.capacity ?? s.remaining} places`}</span>
                 </button>
               ))}
             </div>
+            {slots.length > 0 && !slots.some((slot) => slot.available) && (
+              <div className="callout callout-warning mt-2" role="status">
+                <span>{isAr ? "مفيش مواعيد مناسبة متبقية في اليوم ده." : "No suitable appointments remain on this day."}</span>
+                {nextAvailableDate && (
+                  <button type="button" className="btn-link" onClick={() => setSlotDate(nextAvailableDate)}>
+                    {isAr ? `أول يوم متاح: ${nextAvailableDate}` : `Next available day: ${nextAvailableDate}`}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -289,7 +319,9 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           </div>
           <div className="field">
             <label className="field-label" htmlFor="book-attendees">{isAr ? "عدد الحضور" : "Attendees"}</label>
-            <input id="book-attendees" className="input tabular" type="number" inputMode="numeric" min={1} max={8} value={attendees} onChange={(e) => setAttendees(Number(e.target.value) || 1)} />
+            <input id="book-attendees" className="input tabular" type="number" inputMode="numeric" min={1} max={8} value={attendees} aria-invalid={Boolean(touched.attendees && fieldErrors.attendees)} aria-describedby="book-attendees-err" onBlur={() => setTouched((t) => ({ ...t, attendees: true }))} onChange={(e) => setAttendees(Number(e.target.value))} />
+            <span className="field-hint">{isAr ? "من 1 إلى 8، وبحد أقصى الأماكن المتبقية في الموعد" : "1–8, up to the places remaining at the selected time"}</span>
+            {touched.attendees && fieldErrors.attendees && <p id="book-attendees-err" className="field-error" role="alert">{fieldErrors.attendees}</p>}
           </div>
         </div>
 
@@ -308,9 +340,11 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
               </span>
             ) : pieceMissing ? (
               <span>
-                {isAr
-                  ? "تجربة قطعة محددة تحتاج اختيار القطعة أولًا. اخترها من الكتالوج ثم اضغط «احجز تجربة» من صفحتها، أو غيّر الخدمة إلى زيارة عامة."
-                  : "A specific piece try-on needs a chosen piece. Pick it in the catalog and use “Book try-on” on its page, or switch to a general visit."}{" "}
+                {contextError
+                  ? (isAr ? "المقاس واللون اللي في الرابط مش متاحين أو مش بيخصوا القطعة دي، ومستبدلناهمش بصمت. اختر القطعة والمقاس من صفحتها أو غيّر الخدمة إلى زيارة عامة." : "The size and color in this link are unavailable or do not belong to this piece and were not silently substituted. Choose the piece and size on its page, or switch to a general visit.")
+                  : serviceType === "deposit_hold"
+                    ? (isAr ? "حجز قطعة بعربون محتاج تحديد القطعة والمقاس واللون الأول. اخترها من الكتالوج ثم احجز من صفحتها، أو غيّر الخدمة إلى زيارة عامة." : "A deposit hold requires the exact piece, size and color first. Pick it in the catalog and book from its page, or switch to a general visit.")
+                    : (isAr ? "تجربة قطعة محددة تحتاج اختيار القطعة والمقاس واللون أولًا. اخترها من الكتالوج ثم اضغط «احجز تجربة» من صفحتها، أو غيّر الخدمة إلى زيارة عامة." : "A specific piece try-on needs the exact piece, size and color chosen first. Pick it in the catalog and use “Book try-on” on its page, or switch to a general visit.")}{" "}
                 <Link href={`${base}/shop`} className="btn-link">{isAr ? "تصفح القطع" : "Browse pieces"}</Link>
               </span>
             ) : (
@@ -324,8 +358,9 @@ export default function BookPage({ params }: { params: Promise<{ market: string;
           <div className="book-summary-row"><span>{isAr ? "الفرع" : "Branch"}</span><strong>{isAr ? "فرع السيوف، الإسكندرية" : "El-Seyouf, Alexandria"}</strong></div>
           <div className="book-summary-row"><span>{isAr ? "التاريخ والوقت (القاهرة)" : "Date & time (Cairo)"}</span><bdi className="tabular font-bold">{slotDate || "—"} • {slotTime || (isAr ? "اختر وقتًا" : "pick a time")}</bdi></div>
           {needsPiece && (
-            <div className="book-summary-row"><span>{isAr ? "القطعة" : "Piece"}</span><strong>{contextPiece ? (isAr ? contextPiece.nameAr : contextPiece.nameEn) : isAr ? "لم تُختر بعد" : "Not chosen yet"}</strong></div>
+            <div className="book-summary-row"><span>{isAr ? "القطعة" : "Piece"}</span><strong>{contextPiece ? `${isAr ? contextPiece.nameAr : contextPiece.nameEn} • ${isAr ? contextPiece.variantLabelAr : contextPiece.variantLabelEn}` : isAr ? "لم تُختر بعد" : "Not chosen yet"}</strong></div>
           )}
+          <div className="book-summary-row"><span>{isAr ? "مدة الموعد" : "Duration"}</span><strong>{durationMin} {isAr ? "دقيقة" : "minutes"}</strong></div>
           <div className="book-summary-row"><span>{isAr ? "العربون" : "Deposit"}</span><strong>{selectedSvc.deposit > 0 ? formatMoney(selectedSvc.deposit, locale) : isAr ? "لا عربون مطلوب" : "Not required"}</strong></div>
         </div>
 

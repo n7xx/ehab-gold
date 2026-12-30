@@ -33,7 +33,7 @@ export default async function LearnIndexPage({ params }: { params: Promise<{ mar
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20 }}>
         {LEARN_ARTICLES.map((a) => (
-          <Link href={`/${m.code}/${loc}/learn/${a.slug}`} key={a.slug} className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <Link href={`/${m.code}/${loc}/learn/${a.slug}`} key={a.slug} className="panel learn-card" style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-label={isAr ? `اقرأ دليل: ${a.titleAr}` : `Read guide: ${a.titleEn}`}>
             <span className="badge badge-gold" style={{ alignSelf: "flex-start" }}>{isAr ? a.tagAr : a.tagEn}</span>
             <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? a.titleAr : a.titleEn}</h2>
             <p className="text-sm text-secondary" style={{ margin: 0 }}>{isAr ? a.excerptAr : a.excerptEn}</p>
@@ -43,7 +43,7 @@ export default async function LearnIndexPage({ params }: { params: Promise<{ mar
           </Link>
         ))}
         {dbArticles.map((a) => (
-          <Link href={`/${m.code}/${loc}/learn/${a.slug}`} key={String(a.slug)} className="panel" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <Link href={`/${m.code}/${loc}/learn/${a.slug}`} key={String(a.slug)} className="panel learn-card" style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-label={isAr ? `اقرأ دليل: ${String(a.title_ar)}` : `Read guide: ${String(a.title_en)}`}>
             <span className="badge badge-gold" style={{ alignSelf: "flex-start" }}>{String(a.category_tag)}</span>
             <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? String(a.title_ar) : String(a.title_en)}</h2>
             <p className="text-sm text-secondary" style={{ margin: 0 }}>{isAr ? String(a.excerpt_ar) : String(a.excerpt_en)}</p>

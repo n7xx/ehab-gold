@@ -36,14 +36,19 @@ export function ProductCard({
   item,
   marketCode,
   locale,
+  exactMatchLabel,
 }: {
   item: CatalogItemView;
   marketCode: MarketCode;
   locale: Locale;
+  /** UX-011: when search matched a specific size/weight, the price shown is
+      that exact variant's price, not a "from" price. */
+  exactMatchLabel?: string;
 }) {
   const isAr = locale === "ar";
   const base = `/${marketCode}/${locale}`;
   const displayName = cleanDisplayName(isAr ? item.nameAr : item.nameEn);
+  const productHref = `${base}/products/${item.slug}?variantId=${encodeURIComponent(item.defaultVariantId)}`;
   const illustrative = isIllustrativeImage(item.imageUrl);
 
   const avail = (() => {
@@ -74,7 +79,7 @@ export function ProductCard({
 
         <ProductCardFloatActions item={item} locale={locale} />
 
-        <Link href={`${base}/products/${item.slug}`} aria-label={displayName}>
+        <Link href={productHref} aria-label={displayName}>
           <Image src={item.imageUrl} alt={illustrative ? (isAr ? `صورة توضيحية: ${displayName}` : `Illustrative image: ${displayName}`) : displayName} width={800} height={1000} sizes="(max-width: 768px) 50vw, 25vw" />
         </Link>
         {illustrative && (
@@ -95,7 +100,7 @@ export function ProductCard({
           <bdi className="tabular">{formatGrams(item.billableMicroGrams, locale)}</bdi>
         </div>
 
-        <Link href={`${base}/products/${item.slug}`} className="product-title">
+        <Link href={productHref} className="product-title">
           {displayName}
         </Link>
 
@@ -104,7 +109,7 @@ export function ProductCard({
             <span className="product-price-sub">{isAr ? "السعر عند تحديث السوق" : "Price when market updates"}</span>
           ) : (
             <bdi className="tabular">
-              {item.hasMultipleVariants && (
+              {item.hasMultipleVariants && !exactMatchLabel && (
                 <span className="product-price-sub">{isAr ? "يبدأ من " : "From "}</span>
               )}
               {formatMoney(item.priceMinor, locale, item.currency)}
@@ -115,6 +120,9 @@ export function ProductCard({
           )}
         </div>
 
+        {exactMatchLabel && (
+          <div className="product-price-note">{exactMatchLabel}</div>
+        )}
         {item.rateStatus !== "demo" && item.rateTimestamp && (
           <div className="product-price-note">
             {item.rateStatus === "stale"

@@ -37,6 +37,12 @@ export function PriceDiscovery({
     [items, karat, budgetMinor]
   );
   const shown = matches.slice(0, 3);
+  // UX-035: nearest real in-stock piece above the cap, from actual stock.
+  const nearestAbove = budgetMinor !== null
+    ? items
+        .filter((i) => i.availabilityState === "in_stock" && i.karat === karat && i.priceMinor > budgetMinor)
+        .sort((a, b) => a.priceMinor - b.priceMinor)[0] ?? null
+    : null;
 
   const goBridal = () => {
     // Budget travels locally only, never in a public/shareable URL.
@@ -69,7 +75,7 @@ export function PriceDiscovery({
         <div className="field">
           <label className="field-label" htmlFor="discovery-budget">{isAr ? "ميزانيتك كام؟ (ج.م)" : "Your budget (EGP)"}</label>
           <input id="discovery-budget" className="input tabular" inputMode="decimal" value={budgetStr}
-            onChange={(e) => setBudgetStr(e.target.value)} aria-describedby="discovery-budget-hint" />
+            onChange={(e) => setBudgetStr(e.target.value)} aria-invalid={budgetStr.trim() !== "" && budgetMinor === null} aria-describedby="discovery-budget-hint" />
           <span id="discovery-budget-hint" className="text-xs text-muted">{isAr ? "يقبل ٣٠٠٠٠ أو 30000. اتركها فاضية لعرض كل العيار." : "Leave empty to see all of this karat."}</span>
         </div>
         <Link href={`${base}/shop?karat=${karat}${budgetEgp ? `&maxPrice=${Math.round(budgetEgp)}` : ""}`} className="btn btn-dark btn-sm">
@@ -95,11 +101,26 @@ export function PriceDiscovery({
               : `No available ${karat}K piece fits this budget right now. We will not widen conditions automatically; change one:`}
           </p>
           <div className="flex gap-2 flex-wrap">
-            {budgetEgp ? (
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setBudgetStr(String(Math.round(budgetEgp * 1.1)))}>
-                {isAr ? "زوّد الميزانية 10%" : "Raise budget by 10%"}
-              </button>
-            ) : null}
+            {nearestAbove && budgetMinor !== null ? (
+              <>
+                <p className="text-sm" role="status" style={{ width: "100%" }}>
+                  {isAr
+                    ? `أقرب قطعة عيار ${karat} متاحة فعلًا: «${nearestAbove.nameAr}» بسعر ${formatMoney(nearestAbove.priceMinor, locale)}، يعني فوق ميزانيتك بمقدار ${formatMoney(nearestAbove.priceMinor - budgetMinor, locale)}.`
+                    : `Nearest actually available ${karat}K piece: “${nearestAbove.nameEn}” at ${formatMoney(nearestAbove.priceMinor, locale)}, which is ${formatMoney(nearestAbove.priceMinor - budgetMinor, locale)} above your budget.`}
+                </p>
+                <button type="button" className="btn btn-outline btn-sm" style={{ minHeight: 44 }}
+                  onClick={() => setBudgetStr(String(Math.ceil(nearestAbove.priceMinor / 100)))}>
+                  {isAr ? `زوّدي الميزانية لسعرها (${formatMoney(nearestAbove.priceMinor, locale)})` : `Raise budget to its price (${formatMoney(nearestAbove.priceMinor, locale)})`}
+                </button>
+                <Link href={`${base}/products/${nearestAbove.slug}?variantId=${encodeURIComponent(nearestAbove.defaultVariantId)}`} className="btn btn-dark btn-sm">
+                  {isAr ? "شوف القطعة الأقرب" : "View nearest piece"}
+                </Link>
+              </>
+            ) : (
+              <p className="text-sm" role="status" style={{ width: "100%" }}>
+                {isAr ? `مفيش قطعة عيار ${karat} متاحة حاليًا أصلًا عشان نقترح أقرب سعر.` : `No ${karat}K piece is currently available to suggest a nearest price from.`}
+              </p>
+            )}
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setBudgetStr("")}>
               {isAr ? "اعرض كل العيار بدون سقف" : "Show karat without a cap"}
             </button>

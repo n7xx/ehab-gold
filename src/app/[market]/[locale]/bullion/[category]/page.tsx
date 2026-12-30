@@ -42,7 +42,7 @@ export default async function BullionCategoryPage({
       total={res.total}
       page={res.page}
       totalPages={res.totalPages}
-      categories={categories}
+      categories={categories.map((c) => ({ ...c, product_count: res.categoryCounts[c.slug] ?? 0 }))}
       parsedQuery={res.parsedQuery}
       initialFilters={{ ...sp, category }}
       marketCode={m.code}
