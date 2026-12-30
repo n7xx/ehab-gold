@@ -128,3 +128,11 @@
 - بقاء فعلي بعد إعادة نشر: عميل اصطناعي usr_99847e7707e4a49c اتسجل 201 وسلة crt_e23cd2784be4bba0 وحجز bkg_07ec4cdc693e38c1، وبعد إعادة نشر دخول جديد رجع نفس معرف العميل وusers=8 وsyncLoaded=true. قائمة حجوزات الجلسة رجعت فارغة، فبقاء الحجز عبر التطبيق غير مثبت بعد.
 - Paymob Sandbox حقيقي لم ينفذ: يحتاج تفعيل SANDBOX_TEST_MODE في Preview معزولة ومتصفحا حيا لcheckout Paymob الرسمي.
 - الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
+
+## إكمال T34 وT26 — متغيرات Blob وSandbox — 2026-12-30
+- Vercel Blob مجاني ehab-gold-blob مربوط وBLOB_READ_WRITE_TOKEN موجود Production وPreview، وSANDBOX_TEST_MODE=true Preview فقط، وADMIN_SETUP_SECRET مضبوط. نشر Production وPreview تم، health ok وsyncLoaded=true و40 جدولا.
+- مفضلة خادمية جديدة /api/v1/wishlist مربوطة بالمستخدم المسجل، وسلة المسجل مربوطة بمعرف المستخدم بدل كوكي الضيف.
+- دليل بقاء بعد إعادة نشر بجلسة جديدة: عميل usr_7f7cbed95e5af96d، مفضلة wsh_017d36c30cddec21 وبند wsi_5221c35df21aeb0f، حجز bkg_24583818d925136b ظاهر في قائمة الجلسة، سلة crt_9585d53eb13f4146 وبند cln_abb47d057936a40c باقية في جلسة جديدة.
+- طلب Production توقف RATE_STALE خارج ساعات السوق كما يجب، فلا طلب ولا معاملة بعد. Preview المعزول https://ehab-gold-9cwwtscry-n7xxs-projects.vercel.app محمي بمصادقة Vercel (302 لغير المسجل)، وإتمام Paymob Sandbox يحتاج متصفحا حيا مسجلا: دخول Preview، إضافة منتج، checkout، دفع Paymob بكارت اختبار رسمي، ثم تحقق webhook والطلب.
+- رفع صورة Blob يحتاج جلسة أدمن؛ endpoint موجود والتوكن مضبوط، ودليل رفع فعلي لم يكتمل بعد. تعيين كلمة سر ehabgold_admin لم يتم بعد.
+- الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
