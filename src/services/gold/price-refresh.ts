@@ -23,6 +23,14 @@ import {
 import type { GoldPriceSnapshot } from "./gold-provider";
 
 let inFlight: Promise<RefreshResult> | null = null;
+let freshInFlight: Promise<ReturnType<typeof getActiveRateSnapshot>> | null = null;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error("gold rate refresh timed out")), ms)),
+  ]);
+}
 let lastAttemptAt = 0;
 
 export interface RefreshResult {
@@ -198,11 +206,26 @@ export async function refreshGoldPrices(force = false): Promise<RefreshResult> {
  */
 export async function getFreshRateSnapshot() {
   if (isSandboxRateMode()) return getActiveRateSnapshot();
-  await runSerializedBoundary(refreshRateTablesFromNeon);
-  const current = getActiveRateSnapshot();
-  if (shouldRefreshRate(current, getGoldPriceSourceMeta())) {
-    await refreshGoldPrices();
-    return getActiveRateSnapshot();
-  }
-  return current;
+  // Layout and page render concurrently and both ask for the rate: share
+  // one in-flight resolution instead of queueing duplicate Neon refreshes.
+  if (freshInFlight) return freshInFlight;
+  freshInFlight = (async () => {
+    try {
+      await withTimeout(runSerializedBoundary(refreshRateTablesFromNeon), 12_000);
+    } catch (err) {
+      console.error("gold rate table refresh failed", err);
+      return getActiveRateSnapshot();
+    }
+    const current = getActiveRateSnapshot();
+    if (shouldRefreshRate(current, getGoldPriceSourceMeta())) {
+      // A slow provider/Neon flush must never hang a page render: serve the
+      // current snapshot (stale/demo stays labelled and quote-blocked).
+      await withTimeout(refreshGoldPrices(), 15_000).catch((err) =>
+        console.error("gold rate refresh failed", err),
+      );
+      return getActiveRateSnapshot();
+    }
+    return current;
+  })().finally(() => { freshInFlight = null; });
+  return freshInFlight;
 }

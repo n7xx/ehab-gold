@@ -35,6 +35,8 @@ function getPool(): Pool {
       max: 3,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      statement_timeout: 15_000,
+      query_timeout: 20_000,
       ssl: { rejectUnauthorized: false },
     });
   }
@@ -152,23 +154,37 @@ async function loadTables(
         .get() as { value_json: string } | undefined;
     } catch { localGoldMeta = undefined; }
   }
+  // Fetch every table from Neon BEFORE opening the SQLite transaction:
+  // holding BEGIN across network awaits lets concurrent renders interleave
+  // writes into (or roll back) this transaction and can stall the instance.
+  const fetched: Array<{
+    table: string;
+    meta: ColMeta[];
+    shared: string[];
+    missing: Array<{ name: string; type: string }>;
+    insertCols: string[];
+    rows: Record<string, unknown>[];
+  }> = [];
+  for (const table of tables) {
+    const meta = cols.get(table);
+    if (!meta) continue;
+    const colInfo = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; notnull: number; dflt_value: string | null }[];
+    const sqliteCols = colInfo.map((c) => c.name);
+    const shared = meta.map((m) => m.column).filter((c) => sqliteCols.includes(c));
+    if (!shared.length) continue;
+    const missing = colInfo.filter((c) => !shared.includes(c.name) && c.notnull && c.dflt_value === null);
+    const res = await client.query(
+      table === "rate_snapshots"
+        ? `SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}" ORDER BY recorded_at DESC, sequence_num DESC LIMIT 200`
+        : `SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}"`,
+    );
+    fetched.push({ table, meta, shared, missing, insertCols: [...shared, ...missing.map((c) => c.name)], rows: res.rows });
+  }
   db.exec("PRAGMA foreign_keys = OFF;");
   try {
     db.exec("BEGIN;");
-    for (const table of tables) {
-      const meta = cols.get(table);
-      if (!meta) continue;
-      const colInfo = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; notnull: number; dflt_value: string | null }[];
-      const sqliteCols = colInfo.map((c) => c.name);
-      const shared = meta.map((m) => m.column).filter((c) => sqliteCols.includes(c));
-      if (!shared.length) continue;
-      const missing = colInfo.filter((c) => !shared.includes(c.name) && c.notnull && c.dflt_value === null);
-      const insertCols = [...shared, ...missing.map((c) => c.name)];
-      const res = await client.query(
-        table === "rate_snapshots"
-          ? `SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}" ORDER BY recorded_at DESC, sequence_num DESC LIMIT 200`
-          : `SELECT ${shared.map((c) => `"${c}"`).join(",")} FROM "${table}"`,
-      );
+    for (const { table, meta, shared, missing, insertCols, rows } of fetched) {
+      const res = { rows };
       db.prepare(`DELETE FROM ${table}`).run();
       if (!res.rows.length) continue;
       const stmt = db.prepare(
@@ -328,6 +344,7 @@ export async function flushToPostgres(force = false): Promise<boolean> {
         ? allTables
         : [...new Set([...dirty, ...deleted].map((r) => r.table_name))].filter((t) => allTables.includes(t));
       if (!tables.length) { clearTrackedChanges(); return; }
+      await client.query("SET lock_timeout = '10s'");
       await client.query("SELECT pg_advisory_lock(7282027)");
       try {
         await client.query("BEGIN");

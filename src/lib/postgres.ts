@@ -15,6 +15,8 @@ function getPool(): Pool {
       max: 3,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      statement_timeout: 15_000,
+      query_timeout: 20_000,
       ssl: { rejectUnauthorized: false },
     });
   }
@@ -27,6 +29,7 @@ export async function ensurePostgresMigrated(): Promise<void> {
     migrated = (async () => {
       const client = await getPool().connect();
       try {
+        await client.query("SET lock_timeout = '10s'");
         await client.query("SELECT pg_advisory_lock(7282026)");
         await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
           id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
