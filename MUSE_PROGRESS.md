@@ -136,3 +136,10 @@
 - طلب Production توقف RATE_STALE خارج ساعات السوق كما يجب، فلا طلب ولا معاملة بعد. Preview المعزول https://ehab-gold-9cwwtscry-n7xxs-projects.vercel.app محمي بمصادقة Vercel (302 لغير المسجل)، وإتمام Paymob Sandbox يحتاج متصفحا حيا مسجلا: دخول Preview، إضافة منتج، checkout، دفع Paymob بكارت اختبار رسمي، ثم تحقق webhook والطلب.
 - رفع صورة Blob يحتاج جلسة أدمن؛ endpoint موجود والتوكن مضبوط، ودليل رفع فعلي لم يكتمل بعد. تعيين كلمة سر ehabgold_admin لم يتم بعد.
 - الأعداد: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
+
+## إصلاح عرض سعر Sandbox — 2026-12-30
+- السبب الجذري: quote في SANDBOX_TEST_MODE كان يشير إلى rate_sandbox_fixture غير الموجود في rate_snapshots، ففشل flush إلى Neon بسبب foreign key ورجع خطأ حفظ بدل عرض سعر.
+- الإصلاح: تثبيت سجل fixture غير نشط is_active=0 داخل وضع Sandbox الخادمي فقط، من غير flags عميل ولا تجاوز حداثة السعر الحي في Production.
+- دليل: اختبار رجوع جديد رقم 30، ومجموعة اختبارات 23/23، وlint بلا أخطاء، وtypecheck وbuild ناجحان. Quote API محلي بوضع Sandbox لمنتج prod_bars_003 نجح بسعر fixture عيار 24.
+- نشر Preview جديد https://ehab-gold-mjesykytj-n7xxs-projects.vercel.app على كوميت 676b256 وhealth ok، وProduction أعيد نشره. خطوة Paymob التالية: متصفح حي مسجل على Preview لإصدار عرض السعر وإنشاء طلب وفتح Paymob checkout بكارت اختبار رسمي ثم تحقق webhook.
+- الأعداد ثابتة: VERIFIED 43، DOING 2 (T26 وT34)، BLOCKED 0، المجموع 45.
