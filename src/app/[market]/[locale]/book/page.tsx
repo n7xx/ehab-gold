@@ -10,7 +10,7 @@ const SERVICES = [
   { key: "general_visit", ar: "زيارة عامة للفرع", en: "General Showroom Visit", noteAr: "تضمن وقتًا مع موظف فقط — لا تحجز قطعة ولا تثبت سعرًا.", deposit: 0 },
   { key: "piece_tryon", ar: "تجربة قطعة محددة", en: "Single Piece Try-On", noteAr: "تخصيص وقت وتجهيز القطعة المتاحة في السيوف عند تأكيدها.", deposit: 0 },
   { key: "bridal_tryon", ar: "جلسة تجربة شبكة (60 دقيقة)", en: "Bridal Suite Try-On (60 min)", noteAr: "جلسة أطول مع مستشار الشبكة لتجربة التشكيلة.", deposit: 0 },
-  { key: "deposit_hold", ar: "حجز قطعة بعربون تجريبي", en: "Deposit Hold (Demo)", noteAr: "عربون تجريبي 2,000 ج.م يُطبق مرة واحدة على الفاتورة.", deposit: 200000 },
+  { key: "deposit_hold", ar: "حجز قطعة بعربون", en: "Deposit Hold", noteAr: "عربون 2,000 ج.م يُطبق مرة واحدة على الفاتورة في نسخة العرض.", deposit: 200000 },
   { key: "sizing_service", ar: "قياس / صيانة / استبدال", en: "Sizing / Repair / Exchange", noteAr: "تقييم وفحص فعلي بالميزان قبل تحديد أي تكلفة.", deposit: 0 },
 ] as const;
 

@@ -109,7 +109,7 @@ export default function AccountPage({ params }: { params: Promise<{ market: stri
             {authMode === "register" && (
               <input className="input" autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={isAr ? "الاسم الكامل" : "Full name"} aria-label={isAr ? "الاسم الكامل" : "Full name"} />
             )}
-            <input className="input" dir="ltr" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@ehabgold.demo" />
+            <input className="input" dir="ltr" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
             <input className="input" dir="ltr" type="password" autoComplete={authMode === "register" ? "new-password" : "current-password"} required minLength={authMode === "register" ? 10 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
             <button type="submit" className="btn btn-dark">{authMode === "register" ? (isAr ? "إنشاء الحساب" : "Create account") : (isAr ? "دخول" : "Sign In")}</button>
           </form>

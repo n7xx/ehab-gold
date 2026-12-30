@@ -72,7 +72,7 @@ export default async function PricesPage({
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`badge ${rate.status === "paused" ? "badge-burgundy" : "badge-gold"}`}>
-            {rate.status === "paused" ? (isAr ? "متوقف مؤقتًا" : "Paused") : rate.status === "stale" ? (isAr ? "السعر قديم، جار التحديث" : "Stale, refreshing") : rate.status === "live" ? (isAr ? "سعر السوق المصري مباشر" : "Live Egyptian market") : (isAr ? "حالة الاتصال: تجريبي" : "Status: Demo")}
+            {rate.status === "paused" ? (isAr ? "متوقف مؤقتًا" : "Paused") : rate.status === "stale" ? (isAr ? "السعر قديم، جار التحديث" : "Stale, refreshing") : rate.status === "live" ? (isAr ? "سعر السوق المصري مباشر" : "Live Egyptian market") : (isAr ? "سعر استرشادي" : "Indicative ratenstration")}
           </span>
           <span className="badge badge-neutral">
             {isAr ? "الأونصة العالمية:" : "Global Oz:"} <bdi className="tabular">${(rate.ounce_usd_cents / 100).toFixed(0)}</bdi>
@@ -128,7 +128,7 @@ export default async function PricesPage({
         <div className="panel">
           <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
             <div>
-              <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مسار عيار 21 (بيانات عرض)" : "21K Rate Trend (Demo Series)"}</h2>
+              <h2 style={{ fontSize: "1.2rem", margin: 0 }}>{isAr ? "مسار سعر عيار 21" : "21K Rate Trend (Demonstration Series)"}</h2>
               <span className="text-xs text-muted">{isAr ? "لا نملأ فجوات البيانات بأسعار مختلقة" : "No fabricated gap interpolation"}</span>
             </div>
             <span className="badge badge-emerald tabular">

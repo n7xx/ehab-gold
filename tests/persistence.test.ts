@@ -138,3 +138,21 @@ test("Blob proxy product images bypass Next optimizer", () => {
     assert.match(readFileSync(f, "utf8"), /ProductImage as Image/, f);
   }
 });
+
+test("client presentation mode hides internal test artifacts from public surfaces", async () => {
+  const { cleanPublicAnnouncement, isInternalTestProduct, PRESENTATION_NOTICE_AR } = await import("../src/lib/presentation");
+  assert.equal(PRESENTATION_NOTICE_AR, "نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية");
+  assert.equal(cleanPublicAnnouncement("TEST T34 إعلان تجريبي"), "");
+  assert.equal(cleanPublicAnnouncement("تشكيلة جديدة في فرع السيوف"), "تشكيلة جديدة في فرع السيوف");
+  assert.equal(isInternalTestProduct({ slug: "test-t34-product", name_en: "TEST T34" }), true);
+  assert.equal(isInternalTestProduct({ slug: "gold-ring", name_en: "Gold Ring" }), false);
+  const shell = readFileSync("src/components/SiteShell.tsx", "utf8");
+  assert.match(shell, /نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية/);
+  assert.equal(shell.includes('href="/admin"'), false);
+  assert.equal(shell.includes("معاينة السعودية"), false);
+  const header = readFileSync("src/components/HeaderIslands.tsx", "utf8");
+  assert.equal(header.includes("switchMarket"), false);
+  const store = readFileSync("src/lib/store-service.ts", "utf8");
+  assert.match(store, /lower\(p\.slug\) NOT LIKE 'test-%'/);
+  assert.match(store, /isInternalTestProduct\(prod\)/);
+});

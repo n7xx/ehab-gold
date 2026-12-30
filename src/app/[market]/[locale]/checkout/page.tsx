@@ -209,7 +209,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.checkoutUrl) {
-        setErrorMsg(isAr ? "Paymob Sandbox غير مهيأ بعد ببيانات اختبار المالك. وضع تجريبي — لن يتم خصم أي أموال حقيقية." : "Paymob Sandbox is not configured with owner test credentials yet. Test mode, no real money will be charged.");
+        setErrorMsg(isAr ? "الدفع التجريبي غير متاح حاليًا. لن يتم خصم أي مبلغ." : "Demonstration payment is currently unavailable. No amount will be charged.");
         return;
       }
       window.location.href = json.checkoutUrl;
@@ -240,7 +240,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
         orderId: createdOrder.orderId,
       });
       if (json.paymentStatus === "captured") {
-        toast(isAr ? "تم تأكيد الدفع التجريبي وإصدار الفاتورة!" : "Simulated payment confirmed!", "success");
+        toast(isAr ? "تم تأكيد الدفع في نسخة العرض وإصدار الفاتورة." : "Demonstration payment confirmed.", "success");
         router.push(`${base}/orders/${createdOrder.orderId}/confirmation`);
       }
     } finally {
@@ -251,8 +251,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
   return (
     <div className="container section-tight" style={{ maxWidth: 980 }}>
       <div className="mb-6">
-        <span className="eyebrow">{isAr ? "إتمام الشراء الآمن (محاكاة تجريبية)" : "Secure Checkout (Demo Simulator)"}</span>
-        <h1 className="section-title">{isAr ? "مراجعة الطلب والدفع التجريبي" : "Review & Simulated Payment"}</h1>
+        <span className="eyebrow">{isAr ? "إتمام الشراء" : "Secure Checkout"}</span>
+        <h1 className="section-title">{isAr ? "مراجعة الطلب والدفع" : "Review and Pay"}</h1>
         <div className="flex gap-2 mt-3 flex-wrap">
           <span className={`badge ${step === 1 ? "badge-gold" : "badge-emerald"}`}>1. {isAr ? "التواصل والتسليم" : "Contact & Delivery"}</span>
           <span className={`badge ${step === 2 ? "badge-gold" : step > 2 ? "badge-emerald" : "badge-neutral"}`}>2. {isAr ? "تثبيت السعر والمراجعة" : "Quote Lock & Review"}</span>
@@ -281,7 +281,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
                   <div className="field">
                     <label className="field-label" htmlFor="co-name">{isAr ? "الاسم الكامل *" : "Full Name *"}</label>
-                    <input id="co-name" className="input" autoComplete="name" aria-invalid={touched.name && !!fieldErrors.name} aria-describedby="co-name-err" value={contactName} onBlur={() => setTouched((t) => ({ ...t, name: true }))} onChange={(e) => setContactName(e.target.value)} placeholder={isAr ? "مريم أحمد" : "Mariam Ahmed"} />
+                    <input id="co-name" className="input" autoComplete="name" aria-invalid={touched.name && !!fieldErrors.name} aria-describedby="co-name-err" value={contactName} onBlur={() => setTouched((t) => ({ ...t, name: true }))} onChange={(e) => setContactName(e.target.value)} placeholder={isAr ? "الاسم بالكامل" : "Full name"} />
                     {touched.name && fieldErrors.name && <p id="co-name-err" className="field-error" role="alert">{fieldErrors.name}</p>}
                   </div>
                   <div className="field">
@@ -335,8 +335,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 )}
 
                 <div className="field" style={{ maxWidth: 280 }}>
-                  <label className="field-label">{isAr ? "كوبون مصنعية (WORK10 / WORK100)" : "Coupon Code"}</label>
-                  <input className="input" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder="WORK10" />
+                  <label className="field-label">{isAr ? "كوبون المصنعية إن وجد" : "Coupon Code"}</label>
+                  <input className="input" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} placeholder={isAr ? "أدخل الكوبون إن وجد" : "Enter coupon if available"} />
                 </div>
 
                 <button
@@ -384,8 +384,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                   <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
                   <span>
                     {isAr
-                      ? "أوافق على تفاصيل الوزن والمصنعية وسياسة التسعير والإرجاع (بيئة عرض تجريبية بدون خصم مالي حقيقي)."
-                      : "I accept the itemized quote and demo terms (no live charges)."}
+                      ? "أوافق على تفاصيل الوزن والمصنعية وسياسة التسعير والإرجاع. نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية."
+                      : "I accept the itemized quote and demonstration terms. No real payment will be collected."}
                   </span>
                 </label>
 
@@ -417,10 +417,10 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 </h2>
                 <button type="button" className="btn btn-dark btn-lg" disabled={busy} onClick={payWithPaymobSandbox}>
                   <CreditCard size={18} />
-                  {isAr ? "الدفع عبر Paymob Sandbox — وضع تجريبي، لن يتم خصم أي أموال حقيقية" : "Pay with Paymob Sandbox (test mode)"}
+                  {isAr ? "إتمام الدفع التجريبي عبر Paymob — لن يتم خصم أي مبلغ حقيقي" : "Complete demonstration payment with Paymob — no real charge"}
                 </button>
                 <div className="field">
-                  <label className="field-label">{isAr ? "اختر سيناريو المحاكاة للاختبار:" : "Choose simulator outcome:"}</label>
+                  <label className="field-label">{isAr ? "اختر نتيجة الدفع في نسخة العرض:" : "Choose the demonstration payment outcome:"}</label>
                   <select className="select" value={simOutcome} onChange={(e) => setSimOutcome(e.target.value as typeof simOutcome)}>
                     <option value="success">{isAr ? "نجاح الدفع وإصدار الفاتورة" : "Payment Captured & Invoice Issued"}</option>
                     <option value="duplicate_webhook">{isAr ? "نجاح + إشعار ويب هوك مكرر (اختبار عدم التكرار)" : "Success + Duplicate Webhook Replay Test"}</option>
@@ -432,7 +432,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                 <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={executeSimulatedPayment}>
                   <CreditCard size={18} />
                   {isAr
-                    ? `تنفيذ محاكاة دفع ${formatMoney(createdOrder.remainingDueMinor, locale)}`
+                    ? `إتمام دفع تجريبي بقيمة ${formatMoney(createdOrder.remainingDueMinor, locale)}`
                     : `Simulate Paying ${formatMoney(createdOrder.remainingDueMinor, locale)}`}
                 </button>
 
@@ -443,7 +443,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ market: str
                         {simResult.paymentStatus === "pending"
                           ? isAr ? "بنتأكد من البنك. ما تدفعش مرة تانية!" : "Verifying with bank. Do not pay again!"
                           : simResult.paymentStatus === "failed"
-                          ? isAr ? "تعذرت عملية الدفع التجريبية." : "Simulated payment failed."
+                          ? isAr ? "تعذر إتمام الدفع التجريبي. لم يتم خصم أي مبلغ." : "Demonstration payment could not be completed. No amount was charged."
                           : isAr ? "تم إلغاء المحاولة." : "Attempt cancelled."}
                       </strong>
                       <div className="text-xs mt-1">

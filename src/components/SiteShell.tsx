@@ -44,22 +44,15 @@ export function SiteShell({
       </a>
       <LangDirSync locale={locale} />
 
-      {/* Demo Environment Banner (Required by Section 02) */}
       <div className="demo-ribbon" role="note">
         <span className="demo-ribbon-tag">
           <AlertTriangle size={13} aria-hidden="true" />
           {isAr
-            ? "نسخة تجريبية • المنتجات والأسعار والمدفوعات للعرض فقط"
-            : "Demo Mode • Products, prices & payments are for showcase only"}
+            ? "نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية"
+            : "Demonstration preview — no real payments are collected"}
         </span>
         <div className="demo-ribbon-links">
-          {market.demoOnly && (
-            <span className="badge badge-gold">
-              {isAr ? "سوق توسّع تجريبي (الشحن غير مفعّل)" : "Preview Market (Shipping disabled)"}
-            </span>
-          )}
-          <Link href="/admin">{isAr ? "لوحة الإدارة" : "Admin Console"}</Link>
-          <Link href={`${base}/pricing-methodology`}>{isAr ? "منهجية التسعير" : "Pricing Rules"}</Link>
+          <Link href={`${base}/pricing-methodology`}>{isAr ? "كيف نحسب السعر؟" : "How pricing works"}</Link>
         </div>
       </div>
 
@@ -82,7 +75,7 @@ export function SiteShell({
                     ? isAr ? "سعر السوق المصري • البيع للمستهلك" : "Egyptian market • Retail Sell"
                     : rate.status === "stale"
                       ? isAr ? "السعر قديم • جار التحديث" : "Stale • Refreshing"
-                      : isAr ? "سعر تجريبي • البيع للمستهلك" : "Demo • Retail Sell"}
+                      : isAr ? "سعر استرشادي • البيع للمستهلك" : "Indicative • Retail Sell"}
               </strong>
             </span>
             <span className="ticker-item">
@@ -144,7 +137,7 @@ export function SiteShell({
               <div className="mega-col">
                 <h2>{isAr ? "حسب نوع القطعة" : "By Category"}</h2>
                 <ul>
-                  <li><Link href={`${base}/shop`}>{isAr ? "كل المنتجات (120)" : "All Products (120)"}</Link></li>
+                  <li><Link href={`${base}/shop`}>{isAr ? "كل المنتجات" : "All Products"}</Link></li>
                   <li><Link href={`${base}/jewelry/rings`}>{isAr ? "خواتم وسوليتر" : "Rings & Solitaires"}</Link></li>
                   <li><Link href={`${base}/jewelry/bands`}>{isAr ? "دبل ومحابس" : "Wedding Bands"}</Link></li>
                   <li><Link href={`${base}/jewelry/necklaces`}>{isAr ? "سلاسل وعقود" : "Necklaces & Chains"}</Link></li>
@@ -301,17 +294,11 @@ export function SiteShell({
             <span className="flex items-center gap-2">
               <ShieldCheck size={15} color="#E2BF78" />
               {isAr
-                ? "© 2026 قصر مجوهرات إيهاب وأخواته — بيئة عرض تجريبية • لا توجد مدفوعات حقيقية"
-                : "© 2026 EHAB GOLD — Demo environment • No live charges"}
+                ? "© 2026 قصر مجوهرات إيهاب وأخواته — نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية"
+                : "© 2026 EHAB GOLD — Demonstration preview — no real payments are collected"}
             </span>
             <div className="flex items-center gap-4">
               <Link href={`/${marketCode}/${isAr ? "en" : "ar"}`}>{isAr ? "English" : "العربية"}</Link>
-              <Link href={`/${marketCode === "eg" ? "sa" : "eg"}/${locale}`}>
-                {marketCode === "eg"
-                  ? isAr ? "معاينة السعودية (SAR)" : "Preview Saudi (SAR)"
-                  : isAr ? "العودة لمصر (EGP)" : "Back to Egypt (EGP)"}
-              </Link>
-              <Link href="/admin">{isAr ? "الإدارة" : "Admin"}</Link>
             </div>
           </div>
         </div>

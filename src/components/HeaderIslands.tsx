@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Search, Heart, ShoppingBag, User, Scale, Globe, ChevronDown } from "lucide-react";
+import { Search, Heart, ShoppingBag, User, Scale, ChevronDown } from "lucide-react";
 import { useStore } from "./StoreProvider";
 import type { Locale, MarketCode } from "@/lib/format";
 
@@ -46,7 +46,7 @@ export function SearchIsland({ base, isAr }: { base: string; isAr: boolean }) {
           <form onSubmit={submit} className="flex gap-2">
             <input type="search" className="header-search-input" value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder={isAr ? "دبله ٢١ أو رمز EG-RNG-001..." : "Search rings, bands, SKU..."} autoFocus />
+              placeholder={isAr ? "دبلة عيار ٢١ أو خاتم سوليتر..." : "Search rings and bands..."} autoFocus />
             <button type="submit" className="btn btn-primary btn-sm">{isAr ? "بحث" : "Go"}</button>
           </form>
         </div>
@@ -61,16 +61,10 @@ export function HeaderActions({ base, isAr, marketCode, locale }: {
   const pathname = usePathname();
   const { cartCount, wishlist, compareIds } = useStore();
   const altLocale: Locale = isAr ? "en" : "ar";
-  const altMarket: MarketCode = marketCode === "eg" ? "sa" : "eg";
   const switchLang = pathname.replace(`/${marketCode}/${locale}`, `/${marketCode}/${altLocale}`) || `/${marketCode}/${altLocale}`;
-  const switchMarket = pathname.replace(`/${marketCode}/${locale}`, `/${altMarket}/${locale}`) || `/${altMarket}/${locale}`;
   return (
     <>
       <Link href={switchLang} className="lang-switch-btn" aria-label="Switch language">{isAr ? "EN" : "عربي"}</Link>
-      <Link href={switchMarket} className="icon-action desktop-only"
-        title={isAr ? "تبديل السوق (مصر / السعودية تجريبي)" : "Switch market (EG / SA preview)"}>
-        <Globe size={17} /><span>{marketCode.toUpperCase()}</span>
-      </Link>
       <Link href={`${base}/compare`} className="icon-action desktop-only" aria-label={isAr ? "المقارنة" : "Compare"}>
         <Scale size={19} />{compareIds.length > 0 && <span className="action-badge">{compareIds.length}</span>}
       </Link>

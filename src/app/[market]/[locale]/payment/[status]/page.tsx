@@ -187,7 +187,7 @@ export default async function PaymentStatusPage({
             marginBottom: 28,
           }}
         >
-          وضع تجريبي — لن يتم خصم أي أموال حقيقية
+          نسخة عرض تجريبية — لا يتم تحصيل مدفوعات حقيقية
         </div>
 
         <div

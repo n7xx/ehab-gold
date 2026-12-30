@@ -27,7 +27,7 @@ export default async function GiftsFinderPage({
   return (
     <div className="container section-tight">
       <span className="eyebrow">{isAr ? "مساعد اختيار الهدية" : "Gift Finder"}</span>
-      <h1 className="section-title mb-2">{isAr ? "هدايا مضمونة لا تحتاج لمعرفة المقاس" : "Thoughtful Gifts — No Ring Size Needed"}</h1>
+      <h1 className="section-title mb-2">{isAr ? "هدايا أنيقة لا تحتاج لمعرفة المقاس" : "Thoughtful Gifts — No Ring Size Needed"}</h1>
       <p className="text-sm text-secondary mb-6">
         {isAr
           ? `اقتراحات متاحة الآن في فرع السيوف ضمن سقف ${Number(sp.maxPrice || 25000).toLocaleString("en-US")} ج.م (يشمل المصنعية).`

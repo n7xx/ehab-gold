@@ -142,8 +142,8 @@ export default async function HomePage({
               </h2>
               <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
                 {isAr
-                  ? `أسعار عرض تجريبية • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت ${market.code === "eg" ? "القاهرة" : "الرياض"})`
-                  : `Demo reference rates • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)}`}
+                  ? `${rate.status === "live" ? "سعر السوق المصري مباشر" : "سعر استرشادي لنسخة العرض"} • آخر تحديث: ${formatMarketTime(rate.recorded_at, locale, market.timezone)} (بتوقيت ${market.code === "eg" ? "القاهرة" : "الرياض"})`
+                  : `${rate.status === "live" ? "Live Egyptian market rate" : "Indicative demonstration rate"} • Updated: ${formatMarketTime(rate.recorded_at, locale, market.timezone)}`}
               </p>
             </div>
             <div className="flex gap-3 flex-wrap">
@@ -466,7 +466,7 @@ export default async function HomePage({
                 <div className="flex justify-between"><span>{isAr ? `قيمة المعدن (5 جم × ${formatMoney(rate.sell_21_minor, locale)})` : `Metal (5g × ${formatMoney(rate.sell_21_minor, locale)})`}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5, locale)}</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "المصنعية (5 جم × 200 ج.م)" : "Workmanship (5g × 200 EGP)"}</span><bdi className="tabular">1,000 ج.م</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "الفصوص المعتمدة" : "Stones"}</span><bdi className="tabular">600 ج.م</bdi></div>
-                <div className="flex justify-between text-emerald"><span>{isAr ? "خصم كوبون WORK10 (10% مصنعية فقط)" : "Coupon WORK10 (10% workmanship)"}</span><bdi className="tabular">−100 ج.م</bdi></div>
+                <div className="flex justify-between text-emerald"><span>{isAr ? "مثال خصم مصنعية 10% عند وجود عرض معتمد" : "Example 10% workmanship discount when an approved offer applies"}</span><bdi className="tabular">−100 ج.م</bdi></div>
                 <div className="flex justify-between"><span>{isAr ? "توصيل مؤمّن" : "Insured delivery"}</span><bdi className="tabular">150 ج.م</bdi></div>
                 <hr className="divider" />
                 <div className="flex justify-between font-bold text-lg"><span>{isAr ? "الإجمالي" : "Total Payable"}</span><bdi className="tabular">{formatMoney(rate.sell_21_minor * 5 + 165000, locale)}</bdi></div>

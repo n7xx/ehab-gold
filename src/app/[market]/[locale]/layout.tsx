@@ -6,6 +6,7 @@ import { SiteShell } from "@/components/SiteShell";
 import { getFreshRateSnapshot } from "@/services/gold/price-refresh";
 import { getLocale, getMarket } from "@/lib/format";
 import { getSetting } from "@/lib/store-service";
+import { cleanPublicAnnouncement } from "@/lib/presentation";
 import { refreshTablesFromPostgres } from "@/lib/pg-sync";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function MarketLocaleLayout({
   const marketCfg = getMarket(market);
   const loc = getLocale(locale);
   await refreshTablesFromPostgres(["settings"]).catch(() => undefined);
-  const announcement = getSetting<string>(loc === "ar" ? "announcement_ar" : "announcement_en", "");
+  const announcement = cleanPublicAnnouncement(getSetting<string>(loc === "ar" ? "announcement_ar" : "announcement_en", ""));
   const rate = await getFreshRateSnapshot();
 
   return (

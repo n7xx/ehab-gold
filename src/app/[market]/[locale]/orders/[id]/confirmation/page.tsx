@@ -64,7 +64,7 @@ export default async function OrderConfirmationPage({
             <div>
               <h1 style={{ fontSize: "1.55rem", margin: 0 }}>
                 {isPaid
-                  ? isAr ? "تم تأكيد طلبك وإصدار الفاتورة التجريبية" : "Order Confirmed & Demo Invoice Issued"
+                  ? isAr ? "تم تأكيد طلبك وإصدار فاتورة نسخة العرض" : "Order Confirmed and Demonstration Invoice Issued"
                   : isPending
                   ? isAr ? "بنتأكد من الدفع — ما تدفعش مرة تانية" : "Payment Under Verification"
                   : isAr ? `حالة الطلب: ${order.payment_status}` : `Payment status: ${order.payment_status}`}
@@ -77,7 +77,7 @@ export default async function OrderConfirmationPage({
               </div>
             </div>
           </div>
-          <span className="badge badge-gold">{isAr ? "نسخة تجريبية" : "Demo"}</span>
+          <span className="badge badge-gold">{isAr ? "نسخة عرض" : "Demonstration"}</span>
         </div>
 
         <p className="text-xs text-muted mb-4">

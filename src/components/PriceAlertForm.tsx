@@ -31,8 +31,8 @@ export function PriceAlertForm({ locale, current21Egp }: { locale: Locale; curre
     return (
       <div className="callout callout-success text-xs">
         {isAr
-          ? "تم تسجيل تنبيه السعر التجريبي. تذكير: التنبيه استرشادي ولا يعتبر عرض بيع ملزمًا."
-          : "Demo price alert saved. Alerts are informational, not binding offers."}
+          ? "تم تسجيل تنبيه السعر. التنبيه استرشادي ولا يعتبر عرض بيع ملزمًا."
+          : "Price alert saved. Alerts are informational, not binding offers."}
       </div>
     );
   }

@@ -16,6 +16,7 @@ import {
   type WorkmanshipType,
 } from "./pricing";
 import { getMarket } from "./format";
+import { isInternalTestProduct } from "./presentation";
 
 export interface RateSnapshot {
   id: string;
@@ -231,7 +232,7 @@ export function getCategoriesWithCounts() {
       .prepare(
         `SELECT c.*, COUNT(p.id) as product_count
          FROM categories c
-         LEFT JOIN products p ON p.category_slug = c.slug AND p.status = 'active'
+         LEFT JOIN products p ON p.category_slug = c.slug AND p.status = 'active' AND lower(p.slug) NOT LIKE 'test-%' AND lower(p.name_en) NOT LIKE 'test %'
          GROUP BY c.id
          ORDER BY c.sort_order ASC`
       )
@@ -326,7 +327,7 @@ export function queryCatalog(params: CatalogQueryParams = {}) {
   const effectiveMinPrice = sane(params.minPriceMinor) ?? parsed?.minPriceMinor;
   const effectiveBranch = params.branchSlug || parsed?.branchSlug;
 
-  const where: string[] = ["p.status = 'active'"];
+  const where: string[] = ["p.status = 'active'", "lower(p.slug) NOT LIKE 'test-%'", "lower(p.name_en) NOT LIKE 'test %'"];
   const args: (string | number)[] = [];
 
   if (effectiveCategory && effectiveCategory !== "all") {
@@ -540,7 +541,7 @@ export function getProductDetail(slugOrId: string, marketCode = "eg") {
       .prepare("SELECT * FROM products WHERE (slug = ? OR id = ?) AND status != 'draft' LIMIT 1")
       .get(slugOrId, slugOrId)
   );
-  if (!prod) return null;
+  if (!prod || prod.status === "archived" || isInternalTestProduct(prod)) return null;
 
   const variantsRaw = toPlainList<{
     id: string;

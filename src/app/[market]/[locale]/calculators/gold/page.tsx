@@ -19,7 +19,7 @@ export default async function GoldCalculatorPage({
       <span className="eyebrow">{isAr ? "حاسبات الذهب" : "Gold Calculators"}</span>
       <h1 className="section-title mb-2">{isAr ? "حاسبة الذهب وإعادة البيع التقديرية" : "Gold & Resale Calculator"}</h1>
       <p className="text-sm text-secondary mb-6">
-        {isAr ? "حسابات استرشادية فورية مبنية على آخر تحديث سعر تجريبي. تقبل الأرقام العربية والإنجليزية (مثل ٢٫٥ أو 2.5)." : "Indicative estimates anchored to latest demo rates."}
+        {isAr ? "حسابات استرشادية فورية مبنية على آخر سعر سوق متاح. تقبل الأرقام العربية والإنجليزية (مثل ٢٫٥ أو 2.5)." : "Indicative estimates based on the latest available market rate."}
       </p>
       <GoldCalculatorClient
         rates={{

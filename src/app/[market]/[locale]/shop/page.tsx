@@ -46,8 +46,8 @@ export default async function ShopPage({
       locale={loc}
       headingAr="كل الذهب والمجوهرات"
       headingEn="All Gold & Jewelry"
-      subAr="120 تصميمًا تجريبيًا عبر 11 فئة مع أسعار محدثة حسب العيار والمصنعية."
-      subEn="120 curated demo designs across 11 categories with live itemized pricing."
+      subAr="تشكيلة عرض من المشغولات والسبائك بأسعار مفصلة حسب العيار والوزن والمصنعية."
+      subEn="A demonstration collection with itemized pricing by karat, weight, and workmanship."
     />
   );
 }

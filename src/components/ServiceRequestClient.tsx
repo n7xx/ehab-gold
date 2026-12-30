@@ -43,7 +43,7 @@ export function ServiceRequestForm({
           <CheckCircle2 size={24} /> تم تسجيل طلبك بنجاح
         </div>
         <p className="text-sm">رقم المتابعة: <bdi className="tabular font-bold">{doneRef}</bdi></p>
-        <p className="text-xs text-muted">سيتواصل معك فريق فرع السيوف خلال مواعيد العمل الرسمية (تجريبي).</p>
+        <p className="text-xs text-muted">سيتواصل معك فريق فرع السيوف خلال مواعيد العمل.</p>
       </div>
     );
   }

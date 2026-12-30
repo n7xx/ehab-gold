@@ -123,7 +123,7 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
         toast(
           data.quotePreview?.appliedCouponCode
             ? isAr ? `تم تطبيق كوبون ${data.quotePreview.appliedCouponCode} على المصنعية فقط` : `Coupon ${data.quotePreview.appliedCouponCode} applied to workmanship`
-            : isAr ? "تم تحديث السلة (تأكد من الكوبون: WORK10 أو WORK100)" : "Cart updated (try WORK10 or WORK100)",
+            : isAr ? "تم تحديث السلة" : "Cart updated",
           data.quotePreview?.appliedCouponCode ? "success" : "warning"
         );
       }
@@ -212,7 +212,7 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
                 className="input"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value)}
-                placeholder={isAr ? "كوبون مصنعية (WORK10 / WORK100)" : "Workmanship coupon"}
+                placeholder={isAr ? "كوبون المصنعية إن وجد" : "Workmanship coupon, if available"}
               />
               <button type="submit" className="btn btn-outline btn-sm" disabled={busy}>
                 {isAr ? "تطبيق" : "Apply"}
