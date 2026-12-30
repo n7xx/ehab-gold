@@ -218,6 +218,8 @@ export default function CartPage({ params }: { params: Promise<{ market: string;
 
             <form onSubmit={applyCoupon} className="flex gap-2 mb-4">
               <input
+                id="cart-coupon"
+                aria-label={isAr ? "كوبون المصنعية" : "Workmanship coupon"}
                 className="input"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value)}

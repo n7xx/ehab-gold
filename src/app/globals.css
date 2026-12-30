@@ -3891,3 +3891,15 @@ body:has(.checkout-page) .mobile-search-btn { display: none; }
   .brand-emblem { width: 30px; height: 30px; }
   .header-main { gap: 6px; }
 }
+
+/* Parallel verification fixes 2026-12-30 */
+.product-illustrative{top:10px;bottom:auto;inset-inline-start:10px;max-width:calc(100% - 20px);white-space:normal;line-height:1.5;text-align:start}
+.ticker a,.price-ticker a{min-height:44px;display:inline-flex;align-items:center;padding-block:10px}
+label:has(>input[type="checkbox"]),label:has(input[type="checkbox"]){min-height:44px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+input[type="checkbox"]{width:22px;height:22px;min-width:22px;accent-color:#715325}
+@media(max-width:640px){
+ .data-table{min-width:0;font-size:.82rem}
+ .data-table th,.data-table td{padding:10px 8px;overflow-wrap:anywhere}
+ .data-table caption{white-space:normal;overflow-wrap:anywhere;line-height:1.7}
+ .data-table .btn{min-height:44px;padding-inline:10px;white-space:normal}
+}

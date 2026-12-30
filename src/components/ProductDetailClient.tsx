@@ -421,20 +421,20 @@ export function ProductDetailClient({
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div className="field">
-                  <label className="field-label text-xs">{isAr ? "مقاس الدبلة الأولى (الرجالي)" : "Band 1 Size (His)"}</label>
-                  <input className="input tabular" value={sizeHis} onChange={(e) => setSizeHis(e.target.value)} />
+                  <label className="field-label text-xs" htmlFor="pdp-size-his">{isAr ? "مقاس الدبلة الأولى (الرجالي)" : "Band 1 Size (His)"}</label>
+                  <input id="pdp-size-his" className="input tabular" value={sizeHis} onChange={(e) => setSizeHis(e.target.value)} />
                 </div>
                 <div className="field">
-                  <label className="field-label text-xs">{isAr ? "مقاس الدبلة الثانية (الحريمي)" : "Band 2 Size (Her)"}</label>
-                  <input className="input tabular" value={sizeHer} onChange={(e) => setSizeHer(e.target.value)} />
+                  <label className="field-label text-xs" htmlFor="pdp-size-her">{isAr ? "مقاس الدبلة الثانية (الحريمي)" : "Band 2 Size (Her)"}</label>
+                  <input id="pdp-size-her" className="input tabular" value={sizeHer} onChange={(e) => setSizeHer(e.target.value)} />
                 </div>
                 <div className="field">
-                  <label className="field-label text-xs">{isAr ? "نقش الأولى (اختياري)" : "Engraving 1"}</label>
-                  <input className="input" maxLength={16} value={engraveHis} onChange={(e) => setEngraveHis(e.target.value)} placeholder="A & M" />
+                  <label className="field-label text-xs" htmlFor="pdp-engrave-his">{isAr ? "نقش الأولى (اختياري)" : "Engraving 1"}</label>
+                  <input id="pdp-engrave-his" className="input" maxLength={16} value={engraveHis} onChange={(e) => setEngraveHis(e.target.value)} placeholder="A & M" />
                 </div>
                 <div className="field">
-                  <label className="field-label text-xs">{isAr ? "نقش الثانية (اختياري)" : "Engraving 2"}</label>
-                  <input className="input" maxLength={16} value={engraveHer} onChange={(e) => setEngraveHer(e.target.value)} placeholder="2026" />
+                  <label className="field-label text-xs" htmlFor="pdp-engrave-her">{isAr ? "نقش الثانية (اختياري)" : "Engraving 2"}</label>
+                  <input id="pdp-engrave-her" className="input" maxLength={16} value={engraveHer} onChange={(e) => setEngraveHer(e.target.value)} placeholder="2026" />
                 </div>
               </div>
             </div>
